@@ -1,0 +1,21 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2563EB"/>
+      <stop offset="0.55" stop-color="#4F46E5"/>
+      <stop offset="1" stop-color="#06B6D4"/>
+    </linearGradient>
+    <filter id="shadow" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#1E3A8A" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <g filter="url(#shadow)">
+    <rect x="6" y="6" width="52" height="52" rx="16" fill="url(#bg)"/>
+  </g>
+
+  <path d="M32 18L18 25L32 32L46 25L32 18Z" stroke="white" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M24 29.5V35C24 35.8 24.44 36.54 25.15 36.92C27.02 37.94 29.42 39 32 39C34.58 39 36.98 37.94 38.85 36.92C39.56 36.54 40 35.8 40 35V29.5" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M46 25V35" stroke="white" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M46 35C46 35 44.5 37 44.5 38.5C44.5 39.88 45.62 41 47 41C48.38 41 49.5 39.88 49.5 38.5C49.5 37 48 35 48 35H46Z" fill="white" fill-opacity="0.95"/>
+</svg>

@@ -1,0 +1,122 @@
+@import "tailwindcss";
+.dark .bg-white {
+  background-color: rgb(15 23 42 / 0.9) !important;
+}
+
+.dark .bg-slate-50 {
+  background-color: rgb(30 41 59 / 0.65) !important;
+}
+
+.dark .bg-slate-100 {
+  background-color: rgb(15 23 42 / 0.9) !important;
+}
+
+.dark .text-slate-900 {
+  color: rgb(248 250 252) !important;
+}
+
+.dark .text-slate-800 {
+  color: rgb(226 232 240) !important;
+}
+
+.dark .text-slate-700 {
+  color: rgb(203 213 225) !important;
+}
+
+.dark .text-slate-600 {
+  color: rgb(148 163 184) !important;
+}
+
+.dark .text-slate-500 {
+  color: rgb(148 163 184) !important;
+}
+
+.dark .border-slate-100,
+.dark .border-slate-200,
+.dark .border-slate-300 {
+  border-color: rgb(51 65 85 / 0.9) !important;
+}
+
+.dark .ring-slate-200 {
+  --tw-ring-color: rgb(51 65 85 / 0.9) !important;
+}
+
+.dark input,
+.dark select,
+.dark textarea {
+  background-color: rgb(15 23 42 / 0.8) !important;
+  color: rgb(248 250 252) !important;
+  border-color: rgb(71 85 105) !important;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: rgb(148 163 184) !important;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+section {
+  scroll-margin-top: 90px;
+}
+
+.dark .admin-page {
+  background-color: rgb(2 6 23);
+  color: rgb(248 250 252);
+}
+
+.dark .admin-card {
+  background-color: rgb(15 23 42 / 0.92);
+  border-color: rgb(51 65 85 / 0.9);
+}
+
+.dark .admin-soft-card {
+  background-color: rgb(30 41 59 / 0.7);
+  color: rgb(203 213 225);
+}
+
+.dark .admin-title {
+  color: rgb(248 250 252);
+}
+
+.dark .admin-text {
+  color: rgb(148 163 184);
+}
+
+.dark .admin-border {
+  border-color: rgb(51 65 85 / 0.9);
+}
+
+.dark .admin-table-head {
+  background-color: rgb(30 41 59 / 0.9);
+}
+
+.dark .admin-table-head th {
+  color: rgb(226 232 240);
+}
+
+.dark .admin-table-row:hover {
+  background-color: rgb(30 41 59 / 0.45);
+}
+
+.dark .admin-badge-success {
+  background-color: rgb(16 185 129 / 0.15);
+  color: rgb(110 231 183);
+}
+
+.dark .admin-badge-danger {
+  background-color: rgb(244 63 94 / 0.15);
+  color: rgb(253 164 175);
+}
+
+.dark .admin-badge-info {
+  background-color: rgb(59 130 246 / 0.15);
+  color: rgb(147 197 253);
+}
+
+.dark .admin-badge-warning {
+  background-color: rgb(245 158 11 / 0.15);
+  color: rgb(252 211 77);
+}
