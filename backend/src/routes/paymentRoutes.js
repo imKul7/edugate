@@ -10,9 +10,23 @@ const {
   verifyPayment,
 } = require("../controllers/paymentController")
 
+const {
+  streamPaymentProof,
+} = require("../controllers/privateFileController")
+
+const {
+  authenticateToken,
+  authorizeRoles,
+  authorizeApplicantParam,
+  authorizeApplicantBody,
+} = require("../middlewares/authMiddleware")
+
 const router = express.Router()
 
-const uploadDir = path.join(__dirname, "../../uploads/payments")
+const uploadDir = path.join(
+  __dirname,
+  "../../uploads/payments"
+)
 
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true })
@@ -22,6 +36,7 @@ const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     cb(null, uploadDir)
   },
+
   filename: (req, file, cb) => {
     const uniqueName = `${Date.now()}-${Math.round(
       Math.random() * 1e9
@@ -42,7 +57,12 @@ const fileFilter = (req, file, cb) => {
   if (allowedTypes.includes(file.mimetype)) {
     cb(null, true)
   } else {
-    cb(new Error("Format file harus PDF, JPG, JPEG, atau PNG"), false)
+    cb(
+      new Error(
+        "Format file harus PDF, JPG, JPEG, atau PNG"
+      ),
+      false
+    )
   }
 }
 
@@ -54,12 +74,41 @@ const upload = multer({
   },
 })
 
-router.get("/", getAllPayments)
+router.get(
+  "/",
+  authenticateToken,
+  authorizeRoles("admin"),
+  getAllPayments
+)
 
-router.post("/", upload.single("payment_proof"), createPayment)
+router.post(
+  "/",
+  authenticateToken,
+  authorizeRoles("applicant"),
+  upload.single("payment_proof"),
+  authorizeApplicantBody("applicant_id"),
+  createPayment
+)
 
-router.put("/verify/:paymentId", verifyPayment)
+router.put(
+  "/verify/:paymentId",
+  authenticateToken,
+  authorizeRoles("admin"),
+  verifyPayment
+)
 
-router.get("/applicant/:applicantId", getPaymentByApplicant)
+router.get(
+  "/proof/:paymentId",
+  authenticateToken,
+  authorizeRoles("admin", "applicant"),
+  streamPaymentProof
+)
+
+router.get(
+  "/applicant/:applicantId",
+  authenticateToken,
+  authorizeApplicantParam("applicantId"),
+  getPaymentByApplicant
+)
 
 module.exports = router

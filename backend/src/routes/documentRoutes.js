@@ -10,9 +10,23 @@ const {
   verifyDocument,
 } = require("../controllers/documentController")
 
+const {
+  streamDocumentFile,
+} = require("../controllers/privateFileController")
+
+const {
+  authenticateToken,
+  authorizeRoles,
+  authorizeApplicantParam,
+  authorizeApplicantBody,
+} = require("../middlewares/authMiddleware")
+
 const router = express.Router()
 
-const uploadDir = path.join(__dirname, "../../uploads/documents")
+const uploadDir = path.join(
+  __dirname,
+  "../../uploads/documents"
+)
 
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true })
@@ -22,6 +36,7 @@ const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     cb(null, uploadDir)
   },
+
   filename: (req, file, cb) => {
     const uniqueName = `${Date.now()}-${Math.round(
       Math.random() * 1e9
@@ -42,7 +57,12 @@ const fileFilter = (req, file, cb) => {
   if (allowedTypes.includes(file.mimetype)) {
     cb(null, true)
   } else {
-    cb(new Error("Format file harus PDF, JPG, JPEG, atau PNG"), false)
+    cb(
+      new Error(
+        "Format file harus PDF, JPG, JPEG, atau PNG"
+      ),
+      false
+    )
   }
 }
 
@@ -54,20 +74,46 @@ const upload = multer({
   },
 })
 
-router.get("/", getAllDocuments)
+router.get(
+  "/",
+  authenticateToken,
+  authorizeRoles("admin"),
+  getAllDocuments
+)
 
 router.post(
   "/",
+  authenticateToken,
+  authorizeRoles("applicant"),
   upload.fields([
     { name: "ktp_file", maxCount: 1 },
     { name: "diploma_file", maxCount: 1 },
     { name: "photo_file", maxCount: 1 },
     { name: "family_card_file", maxCount: 1 },
   ]),
+  authorizeApplicantBody("applicant_id"),
   uploadDocument
 )
 
-router.put("/verify/:documentId", verifyDocument)
-router.get("/applicant/:applicantId", getDocumentByApplicant)
+router.put(
+  "/verify/:documentId",
+  authenticateToken,
+  authorizeRoles("admin"),
+  verifyDocument
+)
+
+router.get(
+  "/file/:documentId/:fileType",
+  authenticateToken,
+  authorizeRoles("admin", "applicant"),
+  streamDocumentFile
+)
+
+router.get(
+  "/applicant/:applicantId",
+  authenticateToken,
+  authorizeApplicantParam("applicantId"),
+  getDocumentByApplicant
+)
 
 module.exports = router

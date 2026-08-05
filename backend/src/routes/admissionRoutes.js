@@ -4,11 +4,35 @@ const {
   getAdmissionByUser,
   getAllAdmissions,
 } = require("../controllers/admissionController")
+const {
+  authenticateToken,
+  authorizeRoles,
+  authorizeSelfParam,
+  setAuthenticatedUserId,
+} = require("../middlewares/authMiddleware")
 
 const router = express.Router()
 
-router.get("/", getAllAdmissions)
-router.post("/", createAdmission)
-router.get("/user/:userId", getAdmissionByUser)
+router.get(
+  "/",
+  authenticateToken,
+  authorizeRoles("admin"),
+  getAllAdmissions
+)
+
+router.post(
+  "/",
+  authenticateToken,
+  authorizeRoles("applicant"),
+  setAuthenticatedUserId,
+  createAdmission
+)
+
+router.get(
+  "/user/:userId",
+  authenticateToken,
+  authorizeSelfParam("userId"),
+  getAdmissionByUser
+)
 
 module.exports = router

@@ -37,27 +37,65 @@ function AdminPayments() {
     fetchPayments()
   }, [])
 
-  const getPaymentFileUrl = (filePath) => {
-    if (!filePath) return "#"
+  const openPaymentFile = async (
+    paymentId
+  ) => {
+    const previewWindow = window.open("", "_blank")
 
-    if (filePath.startsWith("http")) {
-      return filePath
-    }
-
-    if (filePath.startsWith("/")) {
-      return `http://localhost:5000${filePath}`
-    }
-
-    return `http://localhost:5000/uploads/payments/${filePath}`
-  }
-
-  const openPaymentFile = (filePath) => {
-    if (!filePath) {
-      alert("Bukti pembayaran belum tersedia")
+    if (!previewWindow) {
+      alert(
+        "Popup diblokir browser. Izinkan popup untuk membuka bukti pembayaran."
+      )
       return
     }
 
-    window.open(getPaymentFileUrl(filePath), "_blank")
+    previewWindow.document.write(
+      "<p style='font-family:Arial;padding:24px'>Memuat bukti pembayaran...</p>"
+    )
+
+    try {
+      const token = localStorage.getItem("token")
+
+      const response = await fetch(
+        `http://localhost:5000/api/payments/proof/${paymentId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      )
+
+      if (!response.ok) {
+        const data = await response
+          .json()
+          .catch(() => ({}))
+
+        previewWindow.close()
+
+        alert(
+          data.message ||
+            "Gagal membuka bukti pembayaran"
+        )
+
+        return
+      }
+
+      const blob = await response.blob()
+      const objectUrl = URL.createObjectURL(blob)
+
+      previewWindow.location.href = objectUrl
+
+      window.setTimeout(
+        () => URL.revokeObjectURL(objectUrl),
+        300000
+      )
+    } catch (error) {
+      previewWindow.close()
+
+      alert(
+        "Tidak dapat membuka bukti pembayaran dari server"
+      )
+    }
   }
 
   const createPaymentVerificationNotification = async (payment, status) => {
@@ -442,7 +480,7 @@ function AdminPayments() {
                             <button
                               type="button"
                               onClick={() =>
-                                openPaymentFile(payment.payment_proof)
+                                openPaymentFile(payment.id)
                               }
                               className="admin-soft-card inline-flex items-center rounded-xl bg-blue-100 px-4 py-2 text-xs font-bold text-blue-700 transition hover:bg-blue-200"
                             >

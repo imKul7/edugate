@@ -38,30 +38,65 @@ function AdminDocuments() {
     fetchDocuments()
   }, [])
 
-  const getDocumentFileUrl = (filePath) => {
-    if (!filePath) return "#"
+  const openDocumentFile = async (
+    documentId,
+    fileType
+  ) => {
+    const previewWindow = window.open("", "_blank")
 
-    if (filePath.startsWith("http")) {
-      return filePath
-    }
-
-    if (filePath.startsWith("/")) {
-      return `http://localhost:5000${filePath}`
-    }
-
-    return `http://localhost:5000/uploads/documents/${filePath}`
-  }
-
-  const openDocumentFile = (filePath) => {
-    if (!filePath) {
-      alert("File dokumen belum tersedia")
+    if (!previewWindow) {
+      alert(
+        "Popup diblokir browser. Izinkan popup untuk membuka dokumen."
+      )
       return
     }
 
-    window.open(getDocumentFileUrl(filePath), "_blank")
+    previewWindow.document.write(
+      "<p style='font-family:Arial;padding:24px'>Memuat dokumen...</p>"
+    )
+
+    try {
+      const token = localStorage.getItem("token")
+
+      const response = await fetch(
+        `http://localhost:5000/api/documents/file/${documentId}/${fileType}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      )
+
+      if (!response.ok) {
+        const data = await response
+          .json()
+          .catch(() => ({}))
+
+        previewWindow.close()
+        alert(data.message || "Gagal membuka dokumen")
+        return
+      }
+
+      const blob = await response.blob()
+      const objectUrl = URL.createObjectURL(blob)
+
+      previewWindow.location.href = objectUrl
+
+      window.setTimeout(
+        () => URL.revokeObjectURL(objectUrl),
+        300000
+      )
+    } catch (error) {
+      previewWindow.close()
+      alert("Tidak dapat membuka dokumen dari server")
+    }
   }
 
-  const renderFileButton = (filePath) => {
+  const renderFileButton = (
+    documentId,
+    fileType,
+    filePath
+  ) => {
     if (!filePath) {
       return (
         <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-700">
@@ -73,7 +108,9 @@ function AdminDocuments() {
     return (
       <button
         type="button"
-        onClick={() => openDocumentFile(filePath)}
+        onClick={() =>
+          openDocumentFile(documentId, fileType)
+        }
         className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-700 transition hover:bg-blue-200"
       >
         <Eye size={13} />
@@ -440,19 +477,19 @@ function AdminDocuments() {
                         </td>
 
                         <td className="px-5 py-4">
-                          {renderFileButton(document.ktp_file)}
+                          {renderFileButton(document.id, "ktp", document.ktp_file)}
                         </td>
 
                         <td className="px-5 py-4">
-                          {renderFileButton(document.diploma_file)}
+                          {renderFileButton(document.id, "diploma", document.diploma_file)}
                         </td>
 
                         <td className="px-5 py-4">
-                          {renderFileButton(document.photo_file)}
+                          {renderFileButton(document.id, "photo", document.photo_file)}
                         </td>
 
                         <td className="px-5 py-4">
-                          {renderFileButton(document.family_card_file)}
+                          {renderFileButton(document.id, "family-card", document.family_card_file)}
                         </td>
 
                         <td className="px-5 py-4">
