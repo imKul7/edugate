@@ -12,16 +12,19 @@ import {
   XCircle,
 } from "lucide-react"
 import AdminSidebar from "../components/AdminSidebar"
+import { apiUrl } from "../services/api"
 
 function AdminPayments() {
   const [payments, setPayments] = useState([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState("")
+  const [processingId, setProcessingId] = useState(null)
+  const [feedback, setFeedback] = useState(null)
 
   useEffect(() => {
     const fetchPayments = async () => {
       try {
-        const response = await fetch("http://localhost:5000/api/payments")
+        const response = await fetch(apiUrl("/payments"))
         const data = await response.json()
 
         if (response.ok) {
@@ -56,27 +59,20 @@ function AdminPayments() {
     try {
       const token = localStorage.getItem("token")
 
-      const response = await fetch(
-        `http://localhost:5000/api/payments/proof/${paymentId}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      )
+      const response = await fetch(apiUrl(`/payments/proof/${paymentId}`), {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
 
       if (!response.ok) {
-        const data = await response
-          .json()
-          .catch(() => ({}))
+        const data = await response.json().catch(() => ({}))
 
         previewWindow.close()
-
-        alert(
-          data.message ||
-            "Gagal membuka bukti pembayaran"
-        )
-
+        setFeedback({
+          type: "error",
+          text: data.message || "Gagal membuka bukti pembayaran",
+        })
         return
       }
 
@@ -85,23 +81,21 @@ function AdminPayments() {
 
       previewWindow.location.href = objectUrl
 
-      window.setTimeout(
-        () => URL.revokeObjectURL(objectUrl),
-        300000
-      )
-    } catch (error) {
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 300000)
+    } catch {
       previewWindow.close()
-
-      alert(
-        "Tidak dapat membuka bukti pembayaran dari server"
-      )
+      setFeedback({
+        type: "error",
+        text: "Tidak dapat membuka bukti pembayaran dari server",
+      })
     }
   }
 
   const createPaymentVerificationNotification = async (payment, status) => {
     try {
       const userId =
-        payment.user_id || payment.userId || payment.applicant_user_id || 1
+        payment.user_id || payment.userId || payment.applicant_user_id
+      if (!userId) return
 
       const applicantName = payment.full_name || "Calon mahasiswa"
 
@@ -117,7 +111,7 @@ function AdminPayments() {
 
       const type = status === "paid" ? "success" : "danger"
 
-      await fetch("http://localhost:5000/api/notifications", {
+      await fetch(apiUrl("/notifications"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -136,30 +130,33 @@ function AdminPayments() {
 
   const handleApprove = async (payment) => {
     const paymentId = payment.id
+    if (processingId === paymentId) return
+    setProcessingId(paymentId)
+    setFeedback(null)
 
     try {
-      const response = await fetch(
-        `http://localhost:5000/api/payments/verify/${paymentId}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            payment_status: "paid",
-          }),
-        }
-      )
+      const response = await fetch(apiUrl(`/payments/verify/${paymentId}`), {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          payment_status: "paid",
+        }),
+      })
 
       const data = await response.json()
 
       if (!response.ok) {
-        alert(data.message || "Gagal memverifikasi pembayaran")
+        setFeedback({
+          type: "error",
+          text: data.message || "Gagal memverifikasi pembayaran",
+        })
         return
       }
 
-      setPayments(
-        payments.map((item) =>
+      setPayments((prev) =>
+        prev.map((item) =>
           item.id === paymentId
             ? {
                 ...item,
@@ -171,38 +168,49 @@ function AdminPayments() {
 
       await createPaymentVerificationNotification(payment, "paid")
 
-      alert("Pembayaran berhasil diverifikasi!")
-    } catch (error) {
-      alert("Tidak dapat terhubung ke server backend")
+      setFeedback({
+        type: "success",
+        text: `Pembayaran milik ${payment.full_name} berhasil diverifikasi.`,
+      })
+    } catch {
+      setFeedback({
+        type: "error",
+        text: "Tidak dapat terhubung ke server backend",
+      })
+    } finally {
+      setProcessingId(null)
     }
   }
 
   const handleReject = async (payment) => {
     const paymentId = payment.id
+    if (processingId === paymentId) return
+    setProcessingId(paymentId)
+    setFeedback(null)
 
     try {
-      const response = await fetch(
-        `http://localhost:5000/api/payments/verify/${paymentId}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            payment_status: "rejected",
-          }),
-        }
-      )
+      const response = await fetch(apiUrl(`/payments/verify/${paymentId}`), {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          payment_status: "rejected",
+        }),
+      })
 
       const data = await response.json()
 
       if (!response.ok) {
-        alert(data.message || "Gagal menolak pembayaran")
+        setFeedback({
+          type: "error",
+          text: data.message || "Gagal menolak pembayaran",
+        })
         return
       }
 
-      setPayments(
-        payments.map((item) =>
+      setPayments((prev) =>
+        prev.map((item) =>
           item.id === paymentId
             ? {
                 ...item,
@@ -214,9 +222,17 @@ function AdminPayments() {
 
       await createPaymentVerificationNotification(payment, "rejected")
 
-      alert("Pembayaran ditolak dan perlu diperiksa ulang!")
-    } catch (error) {
-      alert("Tidak dapat terhubung ke server backend")
+      setFeedback({
+        type: "success",
+        text: `Pembayaran milik ${payment.full_name} ditolak dan perlu diperiksa ulang.`,
+      })
+    } catch {
+      setFeedback({
+        type: "error",
+        text: "Tidak dapat terhubung ke server backend",
+      })
+    } finally {
+      setProcessingId(null)
     }
   }
 
@@ -279,8 +295,19 @@ function AdminPayments() {
         <div className="absolute bottom-[-140px] left-[30%] h-96 w-96 rounded-full bg-violet-500/10 blur-3xl"></div>
       </div>
 
-      <main className="relative z-10 ml-72 min-h-screen overflow-x-hidden p-8">
+      <main className="relative z-10 min-h-screen overflow-x-hidden p-4 sm:p-6 lg:ml-72 lg:p-8">
         <div className="mx-auto w-full max-w-[1400px]">
+          {feedback && (
+            <div
+              className={`mb-6 rounded-2xl border px-5 py-4 text-sm font-semibold ${
+                feedback.type === "error"
+                  ? "border-red-200 bg-red-50 text-red-700"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-700"
+              }`}
+            >
+              {feedback.text}
+            </div>
+          )}
           <div className="mb-8 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <div className="admin-card admin-border mb-3 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/80 px-4 py-2 text-sm font-semibold text-blue-700 shadow-sm backdrop-blur">
@@ -508,8 +535,9 @@ function AdminPayments() {
                           <div className="flex flex-wrap gap-2">
                             <button
                               type="button"
+                              disabled={processingId === payment.id}
                               onClick={() => handleApprove(payment)}
-                              className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800"
+                              className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50"
                             >
                               <CheckCircle2 size={14} />
                               Terima
@@ -517,8 +545,9 @@ function AdminPayments() {
 
                             <button
                               type="button"
+                              disabled={processingId === payment.id}
                               onClick={() => handleReject(payment)}
-                              className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-red-700"
+                              className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
                             >
                               <XCircle size={14} />
                               Tolak

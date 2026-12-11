@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import {
   AlertCircle,
   ArrowRight,
@@ -12,13 +12,17 @@ import {
 } from "lucide-react"
 import DashboardSidebar from "../components/DashboardSidebar"
 import PremiumPageBackground from "../components/PremiumPageBackground"
+import { apiUrl, getStoredUser } from "../services/api"
 
 function AdmissionForm() {
   const navigate = useNavigate()
 
   const [programs, setPrograms] = useState([])
+  const [existingAdmission, setExistingAdmission] = useState(null)
+  const [loadingInitial, setLoadingInitial] = useState(true)
   const [loading, setLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
+  const [successMessage, setSuccessMessage] = useState("")
 
   const [formData, setFormData] = useState({
     full_name: "",
@@ -34,7 +38,7 @@ function AdmissionForm() {
 
   const createFormNotification = async (userId) => {
     try {
-      await fetch("http://localhost:5000/api/notifications", {
+      await fetch(apiUrl("/notifications"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -53,20 +57,50 @@ function AdmissionForm() {
   }
 
   useEffect(() => {
-    const fetchPrograms = async () => {
+    const fetchInitialData = async () => {
       try {
-        const response = await fetch("http://localhost:5000/api/programs")
+        const response = await fetch(apiUrl("/programs"))
         const data = await response.json()
 
-        if (response.ok) {
+        if (response.ok && Array.isArray(data.data)) {
           setPrograms(data.data)
         }
-      } catch (error) {
+      } catch {
         setErrorMessage("Gagal mengambil data program studi")
       }
+
+      const user = getStoredUser()
+      if (user?.id) {
+        try {
+          const admissionRes = await fetch(apiUrl(`/admissions/user/${user.id}`))
+          const admissionJson = await admissionRes.json()
+
+          if (admissionRes.ok && admissionJson.data) {
+            const saved = admissionJson.data
+            setExistingAdmission(saved)
+            setFormData({
+              full_name: saved.full_name || "",
+              nik: saved.nik || "",
+              birth_place: saved.birth_place || "",
+              birth_date: saved.birth_date ? String(saved.birth_date).slice(0, 10) : "",
+              gender: saved.gender || "",
+              phone: saved.phone || "",
+              school_origin: saved.school_origin || "",
+              address: saved.address || "",
+              program_study_id: saved.program_study_id
+                ? String(saved.program_study_id)
+                : "",
+            })
+          }
+        } catch {
+          // Belum ada formulir tersimpan
+        }
+      }
+
+      setLoadingInitial(false)
     }
 
-    fetchPrograms()
+    fetchInitialData()
   }, [])
 
   const handleChange = (event) => {
@@ -80,19 +114,21 @@ function AdmissionForm() {
 
   const handleSubmit = async (event) => {
     event.preventDefault()
+    if (loading || existingAdmission) return
     setLoading(true)
     setErrorMessage("")
+    setSuccessMessage("")
 
-    const user = JSON.parse(localStorage.getItem("user"))
+    const user = getStoredUser()
 
     if (!user) {
-      alert("Silakan login terlebih dahulu")
+      setLoading(false)
       navigate("/login")
       return
     }
 
     try {
-      const response = await fetch("http://localhost:5000/api/admissions", {
+      const response = await fetch(apiUrl("/admissions"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -113,12 +149,20 @@ function AdmissionForm() {
 
       localStorage.setItem("formStatus", "completed")
       localStorage.setItem("registrationNumber", data.data.registration_number)
+      setExistingAdmission({
+        ...formData,
+        id: data.data.id,
+        registration_number: data.data.registration_number,
+        status: data.data.status,
+      })
 
       await createFormNotification(user.id)
 
-      alert("Formulir pendaftaran berhasil disimpan!")
+      setSuccessMessage(
+        `Formulir pendaftaran berhasil disimpan dengan nomor ${data.data.registration_number}.`
+      )
       navigate("/dashboard")
-    } catch (error) {
+    } catch {
       setErrorMessage("Tidak dapat terhubung ke server backend")
     } finally {
       setLoading(false)
@@ -129,7 +173,7 @@ function AdmissionForm() {
     <PremiumPageBackground>
       <DashboardSidebar activeMenu="form" />
 
-      <main className="ml-72 min-h-screen overflow-x-hidden p-8">
+      <main className="min-h-screen overflow-x-hidden p-4 sm:p-6 lg:ml-72 lg:p-8">
         <div className="mb-8 flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
           <div>
             <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700">
@@ -151,9 +195,23 @@ function AdmissionForm() {
             <p className="text-sm font-semibold text-slate-500">
               Status Formulir
             </p>
-            <div className="mt-2 flex items-center gap-2 text-amber-600">
-              <AlertCircle size={18} />
-              <span className="font-bold">Belum Disimpan</span>
+            <div
+              className={`mt-2 flex items-center gap-2 ${
+                existingAdmission ? "text-emerald-700" : "text-amber-600"
+              }`}
+            >
+              {existingAdmission ? (
+                <CheckCircle2 size={18} />
+              ) : (
+                <AlertCircle size={18} />
+              )}
+              <span className="font-bold">
+                {loadingInitial
+                  ? "Memuat..."
+                  : existingAdmission
+                    ? `Tersimpan (${existingAdmission.registration_number})`
+                    : "Belum Disimpan"}
+              </span>
             </div>
           </div>
         </div>
@@ -226,6 +284,33 @@ function AdmissionForm() {
             </div>
           </div>
         </div>
+
+        {successMessage && (
+          <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-semibold text-emerald-700">
+            {successMessage}
+          </div>
+        )}
+
+        {existingAdmission && (
+          <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm text-emerald-800 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-bold">
+                Formulir sudah tersimpan ({existingAdmission.registration_number})
+              </p>
+              <p className="mt-1 text-emerald-700">
+                Data di bawah ini merupakan data pendaftaran yang sudah tercatat
+                di sistem. Lanjutkan ke tahap upload dokumen.
+              </p>
+            </div>
+            <Link
+              to="/upload-document"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 font-semibold text-white transition hover:bg-emerald-800"
+            >
+              Upload Dokumen
+              <ArrowRight size={16} />
+            </Link>
+          </div>
+        )}
 
         {errorMessage && (
           <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">
@@ -460,14 +545,24 @@ function AdmissionForm() {
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-blue-700 px-7 py-4 font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-blue-400"
-              >
-                {loading ? "Menyimpan..." : "Simpan Formulir"}
-                {!loading && <ArrowRight size={18} />}
-              </button>
+              {existingAdmission ? (
+                <Link
+                  to="/upload-document"
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-700 px-7 py-4 font-semibold text-white transition hover:bg-emerald-800"
+                >
+                  Lanjut Upload Dokumen
+                  <ArrowRight size={18} />
+                </Link>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={loading || loadingInitial}
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-blue-700 px-7 py-4 font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-blue-400"
+                >
+                  {loading ? "Menyimpan..." : "Simpan Formulir"}
+                  {!loading && <ArrowRight size={18} />}
+                </button>
+              )}
             </div>
           </form>
         </div>

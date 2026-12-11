@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 import DashboardSidebar from "../components/DashboardSidebar"
 import PremiumPageBackground from "../components/PremiumPageBackground"
+import { apiUrl, getStoredUser } from "../services/api"
 
 function ApplicantDashboard() {
   const [admission, setAdmission] = useState(null)
@@ -25,7 +26,7 @@ function ApplicantDashboard() {
 
   useEffect(() => {
     const fetchDashboardData = async () => {
-      const user = JSON.parse(localStorage.getItem("user"))
+      const user = getStoredUser()
 
       if (!user) {
         setLoadingAdmission(false)
@@ -34,7 +35,7 @@ function ApplicantDashboard() {
 
       try {
         const admissionResponse = await fetch(
-          `http://localhost:5000/api/admissions/user/${user.id}`
+          apiUrl(`/admissions/user/${user.id}`)
         )
 
         const admissionResult = await admissionResponse.json()
@@ -50,7 +51,7 @@ function ApplicantDashboard() {
           )
 
           const documentResponse = await fetch(
-            `http://localhost:5000/api/documents/applicant/${admissionData.id}`
+            apiUrl(`/documents/applicant/${admissionData.id}`)
           )
 
           const documentResult = await documentResponse.json()
@@ -64,7 +65,7 @@ function ApplicantDashboard() {
           }
 
           const paymentResponse = await fetch(
-            `http://localhost:5000/api/payments/applicant/${admissionData.id}`
+            apiUrl(`/payments/applicant/${admissionData.id}`)
           )
 
           const paymentResult = await paymentResponse.json()
@@ -332,7 +333,7 @@ function ApplicantDashboard() {
     <PremiumPageBackground>
       <DashboardSidebar activeMenu="dashboard" />
 
-      <main className="ml-72 min-h-screen overflow-x-hidden p-8">
+      <main className="min-h-screen overflow-x-hidden p-4 sm:p-6 lg:ml-72 lg:p-8">
         <div className="mb-8 flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
           <div>
             <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700">

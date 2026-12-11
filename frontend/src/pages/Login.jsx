@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import {
   ArrowRight,
   BookOpen,
@@ -11,9 +11,12 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react"
+import { apiUrl } from "../services/api"
 
 function Login() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const successNotice = location.state?.message || ""
 
   const [formData, setFormData] = useState({
     email: "",
@@ -38,7 +41,7 @@ function Login() {
     setErrorMessage("")
 
     try {
-      const response = await fetch("http://localhost:5000/api/auth/login", {
+      const response = await fetch(apiUrl("/auth/login"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -57,14 +60,12 @@ function Login() {
       localStorage.setItem("token", data.token)
       localStorage.setItem("user", JSON.stringify(data.user))
 
-      alert("Login berhasil!")
-
       if (data.user.role === "admin") {
         navigate("/admin")
       } else {
         navigate("/dashboard")
       }
-    } catch (error) {
+    } catch {
       setErrorMessage("Tidak dapat terhubung ke server backend")
     } finally {
       setLoading(false)
@@ -166,6 +167,12 @@ function Login() {
                 Masuk ke akun EduGate untuk melanjutkan proses pendaftaran.
               </p>
             </div>
+
+            {successNotice && !errorMessage && (
+              <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-semibold text-emerald-700">
+                {successNotice}
+              </div>
+            )}
 
             {errorMessage && (
               <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">

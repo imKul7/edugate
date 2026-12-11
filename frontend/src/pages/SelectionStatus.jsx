@@ -1,10 +1,9 @@
 import PremiumPageBackground from "../components/PremiumPageBackground"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import {
   AlertTriangle,
   ArrowRight,
-  CheckCircle2,
   ClipboardCheck,
   Clock,
   CreditCard,
@@ -18,6 +17,7 @@ import {
   XCircle,
 } from "lucide-react"
 import DashboardSidebar from "../components/DashboardSidebar"
+import { apiUrl, getStoredUser } from "../services/api"
 
 function SelectionStatus() {
   const [admission, setAdmission] = useState(null)
@@ -26,65 +26,73 @@ function SelectionStatus() {
   const [selectionData, setSelectionData] = useState(null)
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    const fetchSelectionStatus = async () => {
-      const user = JSON.parse(localStorage.getItem("user"))
+  const fetchSelectionStatus = useCallback(async () => {
+    const user = getStoredUser()
 
-      if (!user) {
-        setLoading(false)
-        return
-      }
-
-      try {
-        const admissionResponse = await fetch(
-          `http://localhost:5000/api/admissions/user/${user.id}`
-        )
-
-        const admissionResult = await admissionResponse.json()
-
-        if (admissionResponse.ok) {
-          const admissionData = admissionResult.data
-          setAdmission(admissionData)
-
-          const documentResponse = await fetch(
-            `http://localhost:5000/api/documents/applicant/${admissionData.id}`
-          )
-
-          const documentResult = await documentResponse.json()
-
-          if (documentResponse.ok) {
-            setDocumentData(documentResult.data)
-          }
-
-          const paymentResponse = await fetch(
-            `http://localhost:5000/api/payments/applicant/${admissionData.id}`
-          )
-
-          const paymentResult = await paymentResponse.json()
-
-          if (paymentResponse.ok) {
-            setPaymentData(paymentResult.data)
-          }
-
-          const selectionResponse = await fetch(
-            `http://localhost:5000/api/selections/applicant/${admissionData.id}`
-          )
-
-          const selectionResult = await selectionResponse.json()
-
-          if (selectionResponse.ok) {
-            setSelectionData(selectionResult.data)
-          }
-        }
-      } catch (error) {
-        console.log("Gagal mengambil status seleksi:", error)
-      } finally {
-        setLoading(false)
-      }
+    if (!user) {
+      setLoading(false)
+      return
     }
 
-    fetchSelectionStatus()
+    setLoading(true)
+
+    try {
+      const admissionResponse = await fetch(
+        apiUrl(`/admissions/user/${user.id}`)
+      )
+
+      const admissionResult = await admissionResponse.json()
+
+      if (admissionResponse.ok) {
+        const admissionData = admissionResult.data
+        setAdmission(admissionData)
+
+        const [documentResponse, paymentResponse, selectionResponse] =
+          await Promise.all([
+            fetch(apiUrl(`/documents/applicant/${admissionData.id}`)),
+            fetch(apiUrl(`/payments/applicant/${admissionData.id}`)),
+            fetch(apiUrl(`/selections/applicant/${admissionData.id}`)),
+          ])
+
+        if (documentResponse.ok) {
+          const documentResult = await documentResponse.json()
+          setDocumentData(documentResult.data)
+        } else {
+          setDocumentData(null)
+        }
+
+        if (paymentResponse.ok) {
+          const paymentResult = await paymentResponse.json()
+          setPaymentData(paymentResult.data)
+        } else {
+          setPaymentData(null)
+        }
+
+        if (selectionResponse.ok) {
+          const selectionResult = await selectionResponse.json()
+          setSelectionData(selectionResult.data)
+        } else {
+          setSelectionData(null)
+        }
+      }
+    } catch (error) {
+      console.log("Gagal mengambil status seleksi:", error)
+    } finally {
+      setLoading(false)
+    }
   }, [])
+
+  useEffect(() => {
+    let active = true
+    const run = async () => {
+      if (!active) return
+      await fetchSelectionStatus()
+    }
+    run()
+    return () => {
+      active = false
+    }
+  }, [fetchSelectionStatus])
 
   const isFormCompleted = admission !== null
 
@@ -140,11 +148,11 @@ function SelectionStatus() {
     return "bg-amber-100 text-amber-700"
   }
 
-  const getFinalStatusIcon = () => {
-    if (isAccepted) return Trophy
-    if (isRejected) return XCircle
-    if (isApplicationComplete) return ShieldCheck
-    return Clock
+  const renderFinalStatusIcon = (size = 16) => {
+    if (isAccepted) return <Trophy size={size} />
+    if (isRejected) return <XCircle size={size} />
+    if (isApplicationComplete) return <ShieldCheck size={size} />
+    return <Clock size={size} />
   }
 
   const getDocumentBadgeClass = () => {
@@ -164,13 +172,15 @@ function SelectionStatus() {
   const getPaymentBadgeClass = () => {
     if (isPaymentPaid) return "bg-emerald-100 text-emerald-700"
     if (isPaymentRejected) return "bg-red-100 text-red-700"
-    return "bg-amber-100 text-amber-700"
+    if (isPaymentSubmitted) return "bg-amber-100 text-amber-700"
+    return "bg-red-100 text-red-700"
   }
 
   const getPaymentText = () => {
     if (isPaymentPaid) return "Terverifikasi"
     if (isPaymentRejected) return "Ditolak"
-    return "Menunggu"
+    if (isPaymentSubmitted) return "Menunggu"
+    return "Belum"
   }
 
   const progressValue = () => {
@@ -239,9 +249,7 @@ function SelectionStatus() {
     }
   }
 
-  const FinalStatusIcon = getFinalStatusIcon()
   const nextAction = getNextAction()
-  const NextActionIcon = nextAction.icon
 
   const statusCards = [
     {
@@ -261,7 +269,13 @@ function SelectionStatus() {
     {
       title: "Status Akhir",
       value: getFinalStatus(),
-      icon: FinalStatusIcon,
+      icon: isAccepted
+        ? Trophy
+        : isRejected
+          ? XCircle
+          : isApplicationComplete
+            ? ShieldCheck
+            : Clock,
       color: getFinalStatusColor(),
       iconBox: isAccepted
         ? "bg-emerald-100 text-emerald-700"
@@ -312,21 +326,21 @@ function SelectionStatus() {
       title: "Hasil Seleksi",
       description: "Hasil seleksi ditentukan oleh admin PMB.",
       icon: ClipboardCheck,
-      badge: selectionData
-        ? isAccepted
-          ? "Diterima"
-          : "Ditolak"
-        : "Menunggu",
-      badgeClass: selectionData
-        ? isAccepted
-          ? "bg-emerald-100 text-emerald-700"
-          : "bg-red-100 text-red-700"
-        : "bg-blue-100 text-blue-700",
-      iconBox: selectionData
-        ? isAccepted
-          ? "bg-emerald-100 text-emerald-700"
-          : "bg-red-100 text-red-700"
-        : "bg-blue-100 text-blue-700",
+      badge: isAccepted
+        ? "Diterima"
+        : isRejected
+          ? "Ditolak"
+          : "Menunggu",
+      badgeClass: isAccepted
+        ? "bg-emerald-100 text-emerald-700"
+        : isRejected
+          ? "bg-red-100 text-red-700"
+          : "bg-blue-100 text-blue-700",
+      iconBox: isAccepted
+        ? "bg-emerald-100 text-emerald-700"
+        : isRejected
+          ? "bg-red-100 text-red-700"
+          : "bg-blue-100 text-blue-700",
     },
   ]
 
@@ -334,7 +348,7 @@ function SelectionStatus() {
   <PremiumPageBackground>
     <DashboardSidebar activeMenu="selection" />
 
-    <main className="ml-72 min-h-screen overflow-x-hidden p-8">
+    <main className="min-h-screen overflow-x-hidden p-4 sm:p-6 lg:ml-72 lg:p-8">
         <div className="mb-8 flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
           <div>
             <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700">
@@ -386,7 +400,7 @@ function SelectionStatus() {
 
                 <div className="relative z-10">
                   <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-sm font-semibold text-white backdrop-blur-sm">
-                    <FinalStatusIcon size={16} />
+                    {renderFinalStatusIcon(16)}
                     Pengumuman Status Seleksi
                   </div>
 
@@ -442,7 +456,7 @@ function SelectionStatus() {
                   </div>
 
                   <div className="rounded-2xl bg-blue-100 p-3 text-blue-700">
-                    <NextActionIcon size={24} />
+                    <nextAction.icon size={24} />
                   </div>
                 </div>
 
@@ -455,13 +469,24 @@ function SelectionStatus() {
                   </p>
                 </div>
 
-                <Link
-                  to={nextAction.link}
-                  className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-700 px-5 py-3 font-semibold text-white transition hover:bg-blue-800"
-                >
-                  {nextAction.buttonText}
-                  <ArrowRight size={18} />
-                </Link>
+                {nextAction.link === "/selection-status" ? (
+                  <button
+                    type="button"
+                    onClick={fetchSelectionStatus}
+                    className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-700 px-5 py-3 font-semibold text-white transition hover:bg-blue-800"
+                  >
+                    {nextAction.buttonText}
+                    <ArrowRight size={18} />
+                  </button>
+                ) : (
+                  <Link
+                    to={nextAction.link}
+                    className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-700 px-5 py-3 font-semibold text-white transition hover:bg-blue-800"
+                  >
+                    {nextAction.buttonText}
+                    <ArrowRight size={18} />
+                  </Link>
+                )}
               </div>
             </div>
 

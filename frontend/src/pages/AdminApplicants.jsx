@@ -15,6 +15,7 @@ import {
   GraduationCap,
 } from "lucide-react"
 import AdminSidebar from "../components/AdminSidebar"
+import { apiUrl } from "../services/api"
 
 function AdminApplicants() {
   const [applicants, setApplicants] = useState([])
@@ -25,7 +26,7 @@ function AdminApplicants() {
   useEffect(() => {
     const fetchApplicants = async () => {
       try {
-        const response = await fetch("http://localhost:5000/api/admissions")
+        const response = await fetch(apiUrl("/admissions"))
         const data = await response.json()
 
         if (response.ok) {
@@ -90,7 +91,7 @@ function AdminApplicants() {
         <div className="absolute bottom-[-140px] left-[30%] h-96 w-96 rounded-full bg-violet-500/10 blur-3xl"></div>
       </div>
 
-      <main className="relative z-10 ml-72 min-h-screen overflow-x-hidden p-8">
+      <main className="relative z-10 min-h-screen overflow-x-hidden p-4 sm:p-6 lg:ml-72 lg:p-8">
         <div className="mx-auto w-full max-w-[1400px]">
           <div className="mb-8 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
@@ -315,6 +316,7 @@ function AdminApplicants() {
 
               <button
                 type="button"
+                aria-label="Tutup detail pendaftar"
                 onClick={() => setSelectedApplicant(null)}
                 className="rounded-2xl bg-slate-100 p-3 text-slate-600 transition hover:bg-red-100 hover:text-red-700"
               >

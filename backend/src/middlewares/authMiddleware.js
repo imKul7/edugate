@@ -1,5 +1,21 @@
+const fs = require("fs")
 const jwt = require("jsonwebtoken")
 const db = require("../database/db")
+
+const cleanupRequestUploads = (req) => {
+  if (req.file?.path && fs.existsSync(req.file.path)) {
+    fs.unlink(req.file.path, () => {})
+  }
+  if (req.files) {
+    for (const fieldFiles of Object.values(req.files)) {
+      for (const file of fieldFiles) {
+        if (file?.path && fs.existsSync(file.path)) {
+          fs.unlink(file.path, () => {})
+        }
+      }
+    }
+  }
+}
 
 const queryOne = (sql, values = []) =>
   new Promise((resolve, reject) => {
@@ -89,6 +105,7 @@ const authorizeApplicantOwner = (source, fieldName) => async (
         : req.body[fieldName]
 
     if (!applicantId) {
+      cleanupRequestUploads(req)
       return res.status(400).json({
         message: "Applicant ID wajib diisi",
       })
@@ -100,12 +117,14 @@ const authorizeApplicantOwner = (source, fieldName) => async (
     )
 
     if (!applicant) {
+      cleanupRequestUploads(req)
       return res.status(404).json({
         message: "Data pendaftar tidak ditemukan",
       })
     }
 
     if (Number(applicant.user_id) !== Number(req.user.id)) {
+      cleanupRequestUploads(req)
       return res.status(403).json({
         message: "Anda tidak memiliki izin untuk mengakses data pendaftar ini",
       })

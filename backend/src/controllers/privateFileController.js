@@ -2,15 +2,11 @@ const fs = require("fs")
 const path = require("path")
 const db = require("../database/db")
 
-const documentDirectory = path.resolve(
-  __dirname,
-  "../../uploads/documents"
-)
+const { getDocumentsDir, getPaymentsDir } = require("../utils/uploadPaths")
 
-const paymentDirectory = path.resolve(
-  __dirname,
-  "../../uploads/payments"
-)
+const documentDirectory = getDocumentsDir()
+
+const paymentDirectory = getPaymentsDir()
 
 const documentFields = Object.freeze({
   ktp: "ktp_file",
@@ -90,7 +86,7 @@ const sendPrivateFile = (res, absolutePath) => {
     `inline; filename="${safeFilename}"`
   )
 
-  return res.sendFile(absolutePath)
+  return res.sendFile(absolutePath, { dotfiles: "allow" })
 }
 
 const streamDocumentFile = async (req, res) => {

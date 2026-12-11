@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import AdminSidebar from "../components/AdminSidebar"
+import { apiUrl } from "../services/api"
 
 function AdminSelection() {
   const [applicants, setApplicants] = useState([])
@@ -8,29 +9,24 @@ function AdminSelection() {
   const [selections, setSelections] = useState({})
   const [loading, setLoading] = useState(true)
   const [processingId, setProcessingId] = useState(null)
+  const [feedback, setFeedback] = useState(null)
 
-  useEffect(() => {
-    fetchSelectionData()
-  }, [])
-
-  const fetchSelectionData = async () => {
+  const fetchSelectionData = useCallback(async () => {
     try {
-      const applicantsResponse = await fetch(
-        "http://localhost:5000/api/admissions"
-      )
-      const applicantsData = await applicantsResponse.json()
+      const [applicantsResponse, documentsResponse, paymentsResponse] =
+        await Promise.all([
+          fetch(apiUrl("/admissions")),
+          fetch(apiUrl("/documents")),
+          fetch(apiUrl("/payments")),
+        ])
 
-      const documentsResponse = await fetch(
-        "http://localhost:5000/api/documents"
-      )
-      const documentsData = await documentsResponse.json()
+      const [applicantsData, documentsData, paymentsData] = await Promise.all([
+        applicantsResponse.json(),
+        documentsResponse.json(),
+        paymentsResponse.json(),
+      ])
 
-      const paymentsResponse = await fetch(
-        "http://localhost:5000/api/payments"
-      )
-      const paymentsData = await paymentsResponse.json()
-
-      if (applicantsResponse.ok) {
+      if (applicantsResponse.ok && Array.isArray(applicantsData.data)) {
         setApplicants(applicantsData.data)
 
         const selectionResults = {}
@@ -39,16 +35,16 @@ function AdminSelection() {
           applicantsData.data.map(async (applicant) => {
             try {
               const response = await fetch(
-                `http://localhost:5000/api/selections/applicant/${applicant.id}`
+                apiUrl(`/selections/applicant/${applicant.id}`)
               )
 
               const data = await response.json()
 
-              if (response.ok) {
+              if (response.ok && data.data) {
                 selectionResults[applicant.id] = data.data.selection_result
               }
-            } catch (error) {
-              console.log("Belum ada hasil seleksi:", applicant.id)
+            } catch {
+              // Belum ada hasil seleksi
             }
           })
         )
@@ -56,11 +52,11 @@ function AdminSelection() {
         setSelections(selectionResults)
       }
 
-      if (documentsResponse.ok) {
+      if (documentsResponse.ok && Array.isArray(documentsData.data)) {
         setDocuments(documentsData.data)
       }
 
-      if (paymentsResponse.ok) {
+      if (paymentsResponse.ok && Array.isArray(paymentsData.data)) {
         setPayments(paymentsData.data)
       }
     } catch (error) {
@@ -68,7 +64,19 @@ function AdminSelection() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    const run = async () => {
+      if (!active) return
+      await fetchSelectionData()
+    }
+    run()
+    return () => {
+      active = false
+    }
+  }, [fetchSelectionData])
 
   const hasVerifiedDocument = (applicantId) => {
     return documents.some(
@@ -92,7 +100,8 @@ function AdminSelection() {
 
   const createSelectionNotification = async (applicant, result) => {
     try {
-      const userId = applicant.user_id || applicant.userId || 1
+      const userId = applicant.user_id || applicant.userId
+      if (!userId) return
 
       const title =
         result === "accepted"
@@ -106,7 +115,7 @@ function AdminSelection() {
 
       const type = result === "accepted" ? "success" : "danger"
 
-      const response = await fetch("http://localhost:5000/api/notifications", {
+      const response = await fetch(apiUrl("/notifications"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -129,11 +138,13 @@ function AdminSelection() {
 
   const handleSelection = async (applicant, result) => {
     const applicantId = applicant.id
+    if (processingId === applicantId) return
 
     setProcessingId(applicantId)
+    setFeedback(null)
 
     try {
-      const response = await fetch("http://localhost:5000/api/selections", {
+      const response = await fetch(apiUrl("/selections"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -151,24 +162,32 @@ function AdminSelection() {
       const data = await response.json()
 
       if (!response.ok) {
-        alert(data.message || "Gagal menyimpan hasil seleksi")
+        setFeedback({
+          type: "error",
+          text: data.message || "Gagal menyimpan hasil seleksi",
+        })
         return
       }
 
-      setSelections({
-        ...selections,
+      setSelections((prev) => ({
+        ...prev,
         [applicantId]: result,
-      })
+      }))
 
       await createSelectionNotification(applicant, result)
 
-      alert(
-        result === "accepted"
-          ? "Calon mahasiswa dinyatakan DITERIMA!"
-          : "Calon mahasiswa dinyatakan DITOLAK!"
-      )
-    } catch (error) {
-      alert("Tidak dapat terhubung ke server backend")
+      setFeedback({
+        type: "success",
+        text:
+          result === "accepted"
+            ? `${applicant.full_name} dinyatakan DITERIMA.`
+            : `${applicant.full_name} dinyatakan DITOLAK.`,
+      })
+    } catch {
+      setFeedback({
+        type: "error",
+        text: "Tidak dapat terhubung ke server backend",
+      })
     } finally {
       setProcessingId(null)
     }
@@ -195,10 +214,21 @@ function AdminSelection() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="admin-page min-h-screen bg-slate-50 text-slate-900">
       <AdminSidebar activeMenu="selection" />
 
-      <main className="ml-72 min-h-screen overflow-x-hidden p-8">
+      <main className="min-h-screen overflow-x-hidden p-4 sm:p-6 lg:ml-72 lg:p-8">
+        {feedback && (
+          <div
+            className={`mb-6 rounded-2xl border px-5 py-4 text-sm font-semibold ${
+              feedback.type === "error"
+                ? "border-red-200 bg-red-50 text-red-700"
+                : "border-emerald-200 bg-emerald-50 text-emerald-700"
+            }`}
+          >
+            {feedback.text}
+          </div>
+        )}
         <div className="mb-8">
           <h2 className="text-3xl font-bold text-slate-900">
             Hasil Seleksi
@@ -223,8 +253,8 @@ function AdminSelection() {
               Belum ada data pendaftar.
             </div>
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-slate-200">
-              <table className="w-full text-left text-sm">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <table className="min-w-[820px] w-full text-left text-sm">
                 <thead className="bg-slate-100 text-slate-700">
                   <tr>
                     <th className="px-5 py-4">No</th>

@@ -21,12 +21,11 @@ const {
   authorizeApplicantBody,
 } = require("../middlewares/authMiddleware")
 
+const { getDocumentsDir } = require("../utils/uploadPaths")
+
 const router = express.Router()
 
-const uploadDir = path.join(
-  __dirname,
-  "../../uploads/documents"
-)
+const uploadDir = getDocumentsDir()
 
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true })

@@ -1,8 +1,9 @@
 import { Navigate } from "react-router-dom"
+import { getStoredUser } from "../services/api"
 
 function ProtectedRoute({ children, allowedRole }) {
   const token = localStorage.getItem("token")
-  const user = JSON.parse(localStorage.getItem("user"))
+  const user = getStoredUser()
 
   if (!token || !user) {
     return <Navigate to="/login" replace />

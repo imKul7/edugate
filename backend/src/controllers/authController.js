@@ -2,13 +2,29 @@ const bcrypt = require("bcryptjs")
 const jwt = require("jsonwebtoken")
 const db = require("../database/db")
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 const register = async (req, res) => {
   try {
-    const { name, email, password } = req.body
+    const name = String(req.body.name || "").trim()
+    const email = String(req.body.email || "").trim().toLowerCase()
+    const password = String(req.body.password || "")
 
     if (!name || !email || !password) {
       return res.status(400).json({
         message: "Nama, email, dan password wajib diisi",
+      })
+    }
+
+    if (!EMAIL_REGEX.test(email)) {
+      return res.status(400).json({
+        message: "Format email tidak valid",
+      })
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({
+        message: "Password minimal 6 karakter",
       })
     }
 
@@ -25,14 +41,13 @@ const register = async (req, res) => {
       (error, result) => {
         if (error) {
           if (error.code === "ER_DUP_ENTRY") {
-            return res.status(400).json({
+            return res.status(409).json({
               message: "Email sudah terdaftar",
             })
           }
 
           return res.status(500).json({
             message: "Gagal melakukan registrasi",
-            error: error.message,
           })
         }
 
@@ -48,16 +63,17 @@ const register = async (req, res) => {
       }
     )
   } catch (error) {
+    console.error("Register error:", error.message)
     res.status(500).json({
       message: "Terjadi kesalahan pada server",
-      error: error.message,
     })
   }
 }
 
 const login = (req, res) => {
   try {
-    const { email, password } = req.body
+    const email = String(req.body.email || "").trim().toLowerCase()
+    const password = String(req.body.password || "")
 
     if (!email || !password) {
       return res.status(400).json({
@@ -65,19 +81,18 @@ const login = (req, res) => {
       })
     }
 
-    const sql = "SELECT * FROM users WHERE email = ?"
+    const sql = "SELECT * FROM users WHERE LOWER(email) = ? LIMIT 1"
 
     db.query(sql, [email], async (error, results) => {
       if (error) {
         return res.status(500).json({
           message: "Gagal mengambil data user",
-          error: error.message,
         })
       }
 
       if (results.length === 0) {
-        return res.status(404).json({
-          message: "Email tidak ditemukan",
+        return res.status(401).json({
+          message: "Email atau password salah",
         })
       }
 
@@ -87,7 +102,7 @@ const login = (req, res) => {
 
       if (!isPasswordValid) {
         return res.status(401).json({
-          message: "Password salah",
+          message: "Email atau password salah",
         })
       }
 
@@ -115,9 +130,9 @@ const login = (req, res) => {
       })
     })
   } catch (error) {
+    console.error("Login error:", error.message)
     res.status(500).json({
       message: "Terjadi kesalahan pada server",
-      error: error.message,
     })
   }
 }

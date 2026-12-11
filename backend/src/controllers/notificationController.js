@@ -50,7 +50,7 @@ const getNotificationsByUser = (req, res) => {
     SELECT *
     FROM notifications
     WHERE user_id = ?
-    ORDER BY created_at DESC
+    ORDER BY created_at DESC, id DESC
   `
 
   db.query(sql, [userId], (error, results) => {
@@ -77,11 +77,16 @@ const markNotificationAsRead = (req, res) => {
     WHERE id = ?
   `
 
-  db.query(sql, [id], (error) => {
+  db.query(sql, [id], (error, result) => {
     if (error) {
       return res.status(500).json({
         message: "Gagal mengubah status notifikasi",
-        error: error.message,
+      })
+    }
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        message: "Notifikasi tidak ditemukan",
       })
     }
 

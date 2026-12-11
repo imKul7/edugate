@@ -12,6 +12,7 @@ import {
   User,
   UserPlus,
 } from "lucide-react"
+import { apiUrl } from "../services/api"
 
 function Register() {
   const navigate = useNavigate()
@@ -37,8 +38,15 @@ function Register() {
 
   const handleSubmit = async (event) => {
     event.preventDefault()
+    if (loading) return
     setLoading(true)
     setErrorMessage("")
+
+    if (formData.password.length < 6) {
+      setErrorMessage("Password minimal 6 karakter")
+      setLoading(false)
+      return
+    }
 
     if (formData.password !== formData.confirmPassword) {
       setErrorMessage("Konfirmasi password tidak sesuai")
@@ -47,7 +55,7 @@ function Register() {
     }
 
     try {
-      const response = await fetch("http://localhost:5000/api/auth/register", {
+      const response = await fetch(apiUrl("/auth/register"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -67,9 +75,10 @@ function Register() {
         return
       }
 
-      alert("Register berhasil! Silakan login.")
-      navigate("/login")
-    } catch (error) {
+      navigate("/login", {
+        state: { message: "Registrasi berhasil! Silakan masuk dengan akun yang baru dibuat." },
+      })
+    } catch {
       setErrorMessage("Tidak dapat terhubung ke server backend")
     } finally {
       setLoading(false)

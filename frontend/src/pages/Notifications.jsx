@@ -1,13 +1,16 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import DashboardSidebar from "../components/DashboardSidebar"
+import PremiumPageBackground from "../components/PremiumPageBackground"
 import { Bell, CheckCircle, AlertCircle, Info, XCircle } from "lucide-react"
+import { apiUrl, getStoredUser } from "../services/api"
 
 function Notifications() {
   const [notifications, setNotifications] = useState([])
   const [loading, setLoading] = useState(true)
+  const [errorMessage, setErrorMessage] = useState("")
 
-  const user = JSON.parse(localStorage.getItem("user"))
-  const userId = user?.id || 1
+  const user = getStoredUser()
+  const userId = user?.id
 
   const getTypeIcon = (type) => {
     if (type === "success") return <CheckCircle size={22} />
@@ -23,49 +26,51 @@ function Notifications() {
     return "bg-blue-50 text-blue-700 border-blue-200"
   }
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
+    if (!userId) {
+      setLoading(false)
+      return
+    }
+
     try {
-      const response = await fetch(
-        `http://localhost:5000/api/notifications/user/${userId}`
-      )
+      setErrorMessage("")
+      const response = await fetch(apiUrl(`/notifications/user/${userId}`))
 
       const result = await response.json()
 
-      if (response.ok) {
+      if (response.ok && Array.isArray(result.data)) {
         setNotifications(result.data)
       } else {
-        alert(result.message || "Gagal mengambil notifikasi")
+        setErrorMessage(result.message || "Gagal mengambil notifikasi")
       }
     } catch (error) {
       console.error(error)
-      alert("Tidak dapat terhubung ke server")
+      setErrorMessage("Tidak dapat terhubung ke server")
     } finally {
       setLoading(false)
     }
-  }
+  }, [userId])
 
   const markAsRead = async (id) => {
     try {
-      const response = await fetch(
-        `http://localhost:5000/api/notifications/${id}/read`,
-        {
-          method: "PUT",
-        }
-      )
+      const response = await fetch(apiUrl(`/notifications/${id}/read`), {
+        method: "PUT",
+      })
 
       if (response.ok) {
         fetchNotifications()
       }
     } catch (error) {
       console.error(error)
-      alert("Gagal menandai notifikasi")
+      setErrorMessage("Gagal menandai notifikasi")
     }
   }
 
   const markAllAsRead = async () => {
+    if (!userId) return
     try {
       const response = await fetch(
-        `http://localhost:5000/api/notifications/user/${userId}/read-all`,
+        apiUrl(`/notifications/user/${userId}/read-all`),
         {
           method: "PUT",
         }
@@ -76,24 +81,32 @@ function Notifications() {
       }
     } catch (error) {
       console.error(error)
-      alert("Gagal menandai semua notifikasi")
+      setErrorMessage("Gagal menandai semua notifikasi")
     }
   }
 
   useEffect(() => {
-    fetchNotifications()
-  }, [])
+    let active = true
+    const run = async () => {
+      if (!active) return
+      await fetchNotifications()
+    }
+    run()
+    return () => {
+      active = false
+    }
+  }, [fetchNotifications])
 
   const unreadCount = notifications.filter(
     (notification) => notification.is_read === 0
   ).length
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <PremiumPageBackground>
       <DashboardSidebar activeMenu="notifications" />
 
-      <main className="ml-72 p-8">
-        <div className="mb-8 flex items-center justify-between">
+      <main className="min-h-screen overflow-x-hidden p-4 sm:p-6 lg:ml-72 lg:p-8">
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-3xl font-bold text-slate-900">
               Notifikasi
@@ -104,12 +117,20 @@ function Notifications() {
           </div>
 
           <button
+            type="button"
             onClick={markAllAsRead}
-            className="rounded-2xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-800"
+            disabled={unreadCount === 0}
+            className="rounded-2xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-blue-400"
           >
             Tandai Semua Dibaca
           </button>
         </div>
+
+        {errorMessage && (
+          <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">
+            {errorMessage}
+          </div>
+        )}
 
         <div className="mb-6 rounded-3xl bg-white p-6 shadow-sm">
           <div className="flex items-center gap-4">
@@ -201,7 +222,7 @@ function Notifications() {
           )}
         </div>
       </main>
-    </div>
+    </PremiumPageBackground>
   )
 }
 

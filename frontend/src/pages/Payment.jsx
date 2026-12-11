@@ -15,6 +15,7 @@ import {
   XCircle,
 } from "lucide-react"
 import DashboardSidebar from "../components/DashboardSidebar"
+import { apiUrl, getStoredUser } from "../services/api"
 
 function Payment() {
   const navigate = useNavigate()
@@ -26,13 +27,13 @@ function Payment() {
 
   useEffect(() => {
     const fetchPaymentData = async () => {
-      const user = JSON.parse(localStorage.getItem("user"))
+      const user = getStoredUser()
 
       if (!user) return
 
       try {
         const admissionResponse = await fetch(
-          `http://localhost:5000/api/admissions/user/${user.id}`
+          apiUrl(`/admissions/user/${user.id}`)
         )
 
         const admissionData = await admissionResponse.json()
@@ -42,7 +43,7 @@ function Payment() {
         const applicantId = admissionData.data.id
 
         const paymentResponse = await fetch(
-          `http://localhost:5000/api/payments/applicant/${applicantId}`
+          apiUrl(`/payments/applicant/${applicantId}`)
         )
 
         const paymentResult = await paymentResponse.json()
@@ -93,18 +94,18 @@ function Payment() {
     return "bg-amber-100 text-amber-700"
   }
 
-  const getPaymentStatusIcon = () => {
-    if (!paymentData) return XCircle
+  const renderPaymentStatusIcon = (size = 18) => {
+    if (!paymentData) return <XCircle size={size} />
 
     if (paymentData.payment_status === "paid") {
-      return CheckCircle2
+      return <CheckCircle2 size={size} />
     }
 
     if (paymentData.payment_status === "rejected") {
-      return XCircle
+      return <XCircle size={size} />
     }
 
-    return Clock
+    return <Clock size={size} />
   }
 
   const getPaymentStatusColor = () => {
@@ -123,7 +124,7 @@ function Payment() {
 
   const createPaymentNotification = async (userId) => {
     try {
-      await fetch("http://localhost:5000/api/notifications", {
+      await fetch(apiUrl("/notifications"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -141,16 +142,20 @@ function Payment() {
     }
   }
 
+  const isPaymentLocked =
+    paymentData?.payment_status === "paid" ||
+    paymentData?.payment_status === "waiting_verification"
+
   const handleSubmit = async (event) => {
     event.preventDefault()
+    if (loading || isPaymentLocked) return
     setLoading(true)
     setErrorMessage("")
 
-    const user = JSON.parse(localStorage.getItem("user"))
+    const user = getStoredUser()
 
     if (!user) {
       setLoading(false)
-      alert("Silakan login terlebih dahulu")
       navigate("/login")
       return
     }
@@ -163,7 +168,7 @@ function Payment() {
 
     try {
       const admissionResponse = await fetch(
-        `http://localhost:5000/api/admissions/user/${user.id}`
+        apiUrl(`/admissions/user/${user.id}`)
       )
 
       const admissionData = await admissionResponse.json()
@@ -177,15 +182,14 @@ function Payment() {
       const applicantId = admissionData.data.id
 
       const formData = new FormData()
+      formData.append("applicant_id", applicantId)
+      formData.append("amount", 250000)
+      formData.append("payment_proof", paymentProof)
 
-formData.append("applicant_id", applicantId)
-formData.append("amount", 250000)
-formData.append("payment_proof", paymentProof)
-
-const response = await fetch("http://localhost:5000/api/payments", {
-  method: "POST",
-  body: formData,
-})
+      const response = await fetch(apiUrl("/payments"), {
+        method: "POST",
+        body: formData,
+      })
 
       const data = await response.json()
 
@@ -202,22 +206,19 @@ const response = await fetch("http://localhost:5000/api/payments", {
 
       await createPaymentNotification(user.id)
 
-      alert("Bukti pembayaran berhasil dikirim!")
       navigate("/dashboard")
-    } catch (error) {
+    } catch {
       setErrorMessage("Tidak dapat terhubung ke server backend")
     } finally {
       setLoading(false)
     }
   }
 
-  const PaymentStatusIcon = getPaymentStatusIcon()
-
   return (
     <PremiumPageBackground>
       <DashboardSidebar activeMenu="payment" />
 
-      <main className="ml-72 min-h-screen overflow-x-hidden p-8">
+      <main className="min-h-screen overflow-x-hidden p-4 sm:p-6 lg:ml-72 lg:p-8">
         {/* Header */}
         <div className="mb-8 flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
           <div>
@@ -244,7 +245,7 @@ const response = await fetch("http://localhost:5000/api/payments", {
             <div
               className={`mt-2 flex items-center gap-2 ${getPaymentStatusColor()}`}
             >
-              <PaymentStatusIcon size={18} />
+              {renderPaymentStatusIcon(18)}
               <span className="font-bold">{getPaymentStatusText()}</span>
             </div>
           </div>
@@ -475,6 +476,8 @@ const response = await fetch("http://localhost:5000/api/payments", {
                 <input
                   id="payment_proof"
                   type="file"
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  disabled={isPaymentLocked}
                   onChange={handleFileChange}
                   className="hidden"
                 />
@@ -524,11 +527,19 @@ const response = await fetch("http://localhost:5000/api/payments", {
 
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || isPaymentLocked}
                   className="inline-flex items-center justify-center gap-2 rounded-2xl bg-blue-700 px-7 py-4 font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-blue-400"
                 >
-                  {loading ? "Mengirim..." : "Kirim Bukti Pembayaran"}
-                  {!loading && <ArrowRight size={18} />}
+                  {loading
+                    ? "Mengirim..."
+                    : paymentData?.payment_status === "paid"
+                      ? "Pembayaran Terverifikasi"
+                      : paymentData?.payment_status === "waiting_verification"
+                        ? "Menunggu Verifikasi Admin"
+                        : paymentData?.payment_status === "rejected"
+                          ? "Kirim Ulang Bukti Pembayaran"
+                          : "Kirim Bukti Pembayaran"}
+                  {!loading && !isPaymentLocked && <ArrowRight size={18} />}
                 </button>
               </div>
             </form>

@@ -13,16 +13,21 @@ import {
   XCircle,
 } from "lucide-react"
 import AdminSidebar from "../components/AdminSidebar"
+import { apiUrl } from "../services/api"
 
 function AdminDocuments() {
   const [documents, setDocuments] = useState([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState("")
+  const [processingId, setProcessingId] = useState(null)
+  const [feedback, setFeedback] = useState(null)
+  const [revisionTarget, setRevisionTarget] = useState(null)
+  const [revisionNote, setRevisionNote] = useState("")
 
   useEffect(() => {
     const fetchDocuments = async () => {
       try {
-        const response = await fetch("http://localhost:5000/api/documents")
+        const response = await fetch(apiUrl("/documents"))
         const data = await response.json()
 
         if (response.ok) {
@@ -59,7 +64,7 @@ function AdminDocuments() {
       const token = localStorage.getItem("token")
 
       const response = await fetch(
-        `http://localhost:5000/api/documents/file/${documentId}/${fileType}`,
+        apiUrl(`/documents/file/${documentId}/${fileType}`),
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -68,12 +73,13 @@ function AdminDocuments() {
       )
 
       if (!response.ok) {
-        const data = await response
-          .json()
-          .catch(() => ({}))
+        const data = await response.json().catch(() => ({}))
 
         previewWindow.close()
-        alert(data.message || "Gagal membuka dokumen")
+        setFeedback({
+          type: "error",
+          text: data.message || "Gagal membuka dokumen",
+        })
         return
       }
 
@@ -82,13 +88,13 @@ function AdminDocuments() {
 
       previewWindow.location.href = objectUrl
 
-      window.setTimeout(
-        () => URL.revokeObjectURL(objectUrl),
-        300000
-      )
-    } catch (error) {
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 300000)
+    } catch {
       previewWindow.close()
-      alert("Tidak dapat membuka dokumen dari server")
+      setFeedback({
+        type: "error",
+        text: "Tidak dapat membuka dokumen dari server",
+      })
     }
   }
 
@@ -119,10 +125,15 @@ function AdminDocuments() {
     )
   }
 
-  const createDocumentVerificationNotification = async (document, status) => {
+  const createDocumentVerificationNotification = async (
+    document,
+    status,
+    customNote
+  ) => {
     try {
       const userId =
-        document.user_id || document.userId || document.applicant_user_id || 1
+        document.user_id || document.userId || document.applicant_user_id
+      if (!userId) return
 
       const applicantName = document.full_name || "Calon mahasiswa"
 
@@ -134,11 +145,13 @@ function AdminDocuments() {
       const message =
         status === "verified"
           ? `Halo ${applicantName}, dokumen pendaftaran kamu telah diverifikasi oleh admin PMB.`
-          : `Halo ${applicantName}, dokumen pendaftaran kamu perlu direvisi. Silakan cek kembali dokumen yang sudah kamu upload.`
+          : `Halo ${applicantName}, dokumen pendaftaran kamu perlu direvisi. Catatan admin: ${
+              customNote || "Dokumen perlu diperbaiki"
+            }`
 
       const type = status === "verified" ? "success" : "warning"
 
-      await fetch("http://localhost:5000/api/notifications", {
+      await fetch(apiUrl("/notifications"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -157,31 +170,34 @@ function AdminDocuments() {
 
   const handleVerify = async (document) => {
     const documentId = document.id
+    if (processingId === documentId) return
+    setProcessingId(documentId)
+    setFeedback(null)
 
     try {
-      const response = await fetch(
-        `http://localhost:5000/api/documents/verify/${documentId}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            verification_status: "verified",
-            notes: "Dokumen lengkap dan valid",
-          }),
-        }
-      )
+      const response = await fetch(apiUrl(`/documents/verify/${documentId}`), {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          verification_status: "verified",
+          notes: "Dokumen lengkap dan valid",
+        }),
+      })
 
       const data = await response.json()
 
       if (!response.ok) {
-        alert(data.message || "Gagal memverifikasi dokumen")
+        setFeedback({
+          type: "error",
+          text: data.message || "Gagal memverifikasi dokumen",
+        })
         return
       }
 
-      setDocuments(
-        documents.map((item) =>
+      setDocuments((prev) =>
+        prev.map((item) =>
           item.id === documentId
             ? {
                 ...item,
@@ -192,56 +208,96 @@ function AdminDocuments() {
         )
       )
 
-      await createDocumentVerificationNotification(document, "verified")
+      await createDocumentVerificationNotification(
+        document,
+        "verified",
+        "Dokumen lengkap dan valid"
+      )
 
-      alert("Dokumen berhasil diverifikasi!")
-    } catch (error) {
-      alert("Tidak dapat terhubung ke server backend")
+      setFeedback({
+        type: "success",
+        text: `Dokumen milik ${document.full_name} berhasil diverifikasi.`,
+      })
+    } catch {
+      setFeedback({
+        type: "error",
+        text: "Tidak dapat terhubung ke server backend",
+      })
+    } finally {
+      setProcessingId(null)
     }
   }
 
-  const handleRevision = async (document) => {
+  const openRevisionModal = (document) => {
+    setRevisionTarget(document)
+    setRevisionNote(document.notes || "Mohon unggah ulang dokumen yang lebih jelas")
+  }
+
+  const submitRevision = async (event) => {
+    event.preventDefault()
+    if (!revisionTarget) return
+
+    const document = revisionTarget
     const documentId = document.id
+    const finalNote = revisionNote.trim() || "Dokumen perlu diperbaiki"
+
+    if (processingId === documentId) return
+    setProcessingId(documentId)
+    setFeedback(null)
 
     try {
-      const response = await fetch(
-        `http://localhost:5000/api/documents/verify/${documentId}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            verification_status: "revision",
-            notes: "Dokumen perlu diperbaiki",
-          }),
-        }
-      )
+      const response = await fetch(apiUrl(`/documents/verify/${documentId}`), {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          verification_status: "revision",
+          notes: finalNote,
+        }),
+      })
 
       const data = await response.json()
 
       if (!response.ok) {
-        alert(data.message || "Gagal mengubah status dokumen")
+        setFeedback({
+          type: "error",
+          text: data.message || "Gagal mengubah status dokumen",
+        })
         return
       }
 
-      setDocuments(
-        documents.map((item) =>
+      setDocuments((prev) =>
+        prev.map((item) =>
           item.id === documentId
             ? {
                 ...item,
                 verification_status: "revision",
-                notes: "Dokumen perlu diperbaiki",
+                notes: finalNote,
               }
             : item
         )
       )
 
-      await createDocumentVerificationNotification(document, "revision")
+      await createDocumentVerificationNotification(
+        document,
+        "revision",
+        finalNote
+      )
 
-      alert("Status dokumen diubah menjadi perlu revisi!")
-    } catch (error) {
-      alert("Tidak dapat terhubung ke server backend")
+      setRevisionTarget(null)
+      setRevisionNote("")
+      setFeedback({
+        type: "success",
+        text: `Permintaan revisi dokumen untuk ${document.full_name} berhasil disimpan.`,
+      })
+    } catch {
+      setFeedback({
+        type: "error",
+        text: "Tidak dapat terhubung ke server backend",
+      })
+    } finally {
+      setProcessingId(null)
     }
   }
 
@@ -300,8 +356,19 @@ function AdminDocuments() {
         <div className="absolute bottom-[-140px] left-[30%] h-96 w-96 rounded-full bg-violet-500/10 blur-3xl"></div>
       </div>
 
-      <main className="relative z-10 ml-72 min-h-screen overflow-x-hidden p-8">
+      <main className="relative z-10 min-h-screen overflow-x-hidden p-4 sm:p-6 lg:ml-72 lg:p-8">
         <div className="mx-auto w-full max-w-[1400px]">
+          {feedback && (
+            <div
+              className={`mb-6 rounded-2xl border px-5 py-4 text-sm font-semibold ${
+                feedback.type === "error"
+                  ? "border-red-200 bg-red-50 text-red-700"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-700"
+              }`}
+            >
+              {feedback.text}
+            </div>
+          )}
           <div className="mb-8 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <div className="admin-card admin-border mb-3 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/80 px-4 py-2 text-sm font-semibold text-blue-700 shadow-sm backdrop-blur">
@@ -506,8 +573,9 @@ function AdminDocuments() {
                           <div className="flex flex-wrap gap-2">
                             <button
                               type="button"
+                              disabled={processingId === document.id}
                               onClick={() => handleVerify(document)}
-                              className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800"
+                              className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50"
                             >
                               <CheckCircle2 size={14} />
                               Verifikasi
@@ -515,8 +583,9 @@ function AdminDocuments() {
 
                             <button
                               type="button"
-                              onClick={() => handleRevision(document)}
-                              className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-amber-700"
+                              disabled={processingId === document.id}
+                              onClick={() => openRevisionModal(document)}
+                              className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
                             >
                               <RotateCcw size={14} />
                               Revisi
@@ -551,6 +620,58 @@ function AdminDocuments() {
           </div>
         </div>
       </main>
+
+      {revisionTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <form
+            onSubmit={submitRevision}
+            className="admin-card w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl"
+          >
+            <h3 className="admin-title text-xl font-bold text-slate-900">
+              Catatan Revisi Dokumen
+            </h3>
+            <p className="admin-text mt-1 text-sm text-slate-600">
+              Pendaftar:{" "}
+              <span className="font-semibold">{revisionTarget.full_name}</span>
+            </p>
+
+            <div className="mt-4">
+              <label
+                htmlFor="revision-note-input"
+                className="mb-2 block text-sm font-semibold text-slate-700"
+              >
+                Catatan untuk Calon Mahasiswa
+              </label>
+              <textarea
+                id="revision-note-input"
+                rows={4}
+                value={revisionNote}
+                onChange={(event) => setRevisionNote(event.target.value)}
+                placeholder="Tuliskan bagian dokumen yang perlu diperbaiki..."
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none focus:border-blue-600 focus:bg-white"
+                required
+              />
+            </div>
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setRevisionTarget(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={processingId === revisionTarget.id}
+                className="rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+              >
+                Kirim Permintaan Revisi
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   )
 }

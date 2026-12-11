@@ -1,91 +1,96 @@
 # EduGate — Portal Akademik Terintegrasi untuk Calon Mahasiswa
 
-EduGate adalah aplikasi web pendaftaran mahasiswa baru yang dirancang menggunakan konsep **Service-Oriented Architecture (SOA)**.
+EduGate adalah aplikasi web pendaftaran mahasiswa baru (PMB) yang dirancang menggunakan konsep **Service-Oriented Architecture (SOA)** untuk tugas mata kuliah **Arsitektur Berbasis Layanan**.
 
-Aplikasi ini membantu calon mahasiswa melakukan proses pendaftaran secara online, mulai dari registrasi akun, pengisian formulir, upload dokumen, pembayaran, hingga melihat hasil seleksi.
-
-Project ini dibuat sebagai tugas mata kuliah **Arsitektur Berbasis Layanan**.
+Aplikasi ini melayani dua peran utama — **Calon Mahasiswa** dan **Admin PMB** — mulai dari registrasi akun, pengisian formulir, upload & revisi dokumen, verifikasi pembayaran, penetapan hasil seleksi, hingga notifikasi status.
 
 ---
 
 ## Fitur Utama
 
 ### Calon Mahasiswa
-
-- Melihat landing page EduGate
-- Register akun
-- Login akun
-- Mengisi formulir pendaftaran
-- Upload dokumen pendaftaran
-- Upload bukti pembayaran
-- Melihat status verifikasi dokumen
-- Melihat status pembayaran
-- Melihat status seleksi
-- Melihat hasil diterima atau ditolak
+- Landing page EduGate, registrasi akun, dan login ber-JWT
+- Dashboard progres pendaftaran secara live
+- Mengisi dan melihat kembali formulir pendaftaran (nomor registrasi `EDU-YYYY-XXXX`)
+- Upload 4 dokumen persyaratan (KTP, Ijazah, Pas Foto, KK) serta upload ulang parsial bila diminta revisi beserta catatan admin
+- Upload bukti pembayaran biaya pendaftaran (`Rp250.000`) dan pantau status verifikasi
+- Melihat status seleksi akhir (`Dalam Proses`, `Berkas Lengkap`, `Diterima`, `Ditolak`)
+- Melihat dan menandai notifikasi pendaftaran
 
 ### Admin PMB
-
-- Login sebagai admin
-- Melihat dashboard admin
-- Melihat data pendaftar
-- Memverifikasi dokumen
-- Menolak dokumen yang perlu revisi
-- Memverifikasi pembayaran
-- Menolak pembayaran yang tidak valid
-- Menentukan hasil seleksi calon mahasiswa
+- Dashboard Admin PMB dengan statistik dan daftar pendaftar live dari database
+- Pencarian dan detail pendaftar (`AdminApplicants`)
+- Verifikasi dokumen, preview file privat, dan permintaan revisi dengan catatan khusus (`AdminDocuments`)
+- Verifikasi atau penolakan bukti pembayaran (`AdminPayments`)
+- Penetapan hasil seleksi setelah berkas & pembayaran terverifikasi (`AdminSelection`)
 
 ---
 
-## Konsep SOA
+## Arsitektur Layanan (SOA)
 
-EduGate dirancang dengan membagi sistem menjadi beberapa service utama:
+| Service | Status | Endpoint / Keterangan |
+|---|---|---|
+| Auth Service | **Aktif** | `/api/auth` — register, login, JWT, role |
+| Program Study Service | **Aktif** | `/api/programs` — daftar program studi |
+| Admission Service | **Aktif** | `/api/admissions` — formulir & data pendaftar |
+| Document Service | **Aktif** | `/api/documents` — upload, verifikasi, revisi, akses file privat |
+| Payment Service | **Aktif** | `/api/payments` — invoice, bukti bayar, verifikasi |
+| Selection Service | **Aktif** | `/api/selections` — penetapan & pengumuman hasil seleksi |
+| Notification Service | **Aktif** | `/api/notifications` — notifikasi status pendaftar |
+| Academic Service | **Rancangan integrasi** | Rencana integrasi data mahasiswa diterima & pembuatan NIM |
+| Finance Service | **Rancangan integrasi** | Rencana integrasi pembayaran terverifikasi ke keuangan kampus |
+| Library Service | **Rancangan integrasi** | Rencana pembuatan akun perpustakaan mahasiswa diterima |
 
-| Service | Fungsi |
-|---|---|
-| Auth Service | Mengelola login, register, dan role pengguna |
-| Program Study Service | Mengelola data program studi |
-| Admission Service | Mengelola formulir pendaftaran |
-| Document Service | Mengelola upload dan verifikasi dokumen |
-| Payment Service | Mengelola pembayaran pendaftaran |
-| Selection Service | Mengelola hasil seleksi |
-| Notification Service | Mengirim notifikasi status |
-| Academic Service | Integrasi data mahasiswa diterima ke akademik |
-| Finance Service | Integrasi pembayaran ke keuangan |
-| Library Service | Membuat akun perpustakaan mahasiswa diterima |
+Detail lengkap tersedia di `docs/soa-architecture.md`, `docs/service-contract.md`, dan `docs/database-design.md`.
 
 ---
 
 ## Teknologi yang Digunakan
 
-### Frontend
+- **Frontend**: React 19, Vite 8, Tailwind CSS 4, React Router 7, Lucide React
+- **Backend**: Node.js (CommonJS), Express 5, MySQL2 (Connection Pool), Multer, BcryptJS, JSON Web Token, CORS, Dotenv
+- **Database**: MySQL / MariaDB (`backend/src/database/schema.sql`)
 
-- React.js
-- Vite
-- Tailwind CSS
-- React Router DOM
+---
 
-### Backend
+## Cara Menjalankan Lokal (Windows / PowerShell)
 
-- Node.js
-- Express.js
-- CORS
-- Dotenv
-- BcryptJS
-- JSON Web Token
-- MySQL2
+### 1. Konfigurasi Awal
+Salin `backend/.env.example` menjadi `backend/.env` dan sesuaikan nilai lokal:
 
-### Database
+```env
+PORT=5000
+JWT_SECRET=ganti_dengan_secret_yang_aman
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=
+DB_NAME=edugate_db
+FRONTEND_URL=http://localhost:5173
+```
 
-- MySQL
-- phpMyAdmin
-- XAMPP
+Impor skema database `backend/src/database/schema.sql` ke database target Anda, lalu pasang dependency:
 
-### Dokumentasi
+```powershell
+Set-Location backend
+npm ci
+Set-Location ../frontend
+npm ci
+```
 
-- Markdown
-- Service Contract
-- SOA Architecture
-- Database Design
+### 2. Menjalankan Aplikasi
+
+Terminal 1 (Backend — `http://localhost:5000`):
+```powershell
+Set-Location backend
+npm start
+```
+
+Terminal 2 (Frontend — `http://localhost:5173`):
+```powershell
+Set-Location frontend
+npm run dev
+```
 
 ---
 
@@ -93,30 +98,36 @@ EduGate dirancang dengan membagi sistem menjadi beberapa service utama:
 
 ```text
 edugate
-├── frontend
-│   ├── src
-│   │   ├── components
-│   │   ├── pages
-│   │   ├── App.jsx
-│   │   ├── main.jsx
-│   │   └── index.css
-│   └── package.json
-│
 ├── backend
 │   ├── src
 │   │   ├── controllers
 │   │   ├── database
+│   │   │   ├── db.js
+│   │   │   └── schema.sql
 │   │   ├── middlewares
 │   │   ├── routes
-│   │   ├── services
+│   │   ├── utils
 │   │   └── app.js
+│   ├── test
+│   │   └── api.test.js
 │   ├── .env.example
 │   └── package.json
-│
 ├── docs
+│   ├── database-design.md
+│   ├── project-notes.md
 │   ├── service-contract.md
-│   ├── soa-architecture.md
-│   └── database-design.md
-│
+│   └── soa-architecture.md
+├── frontend
+│   ├── public
+│   ├── src
+│   │   ├── components
+│   │   ├── pages
+│   │   ├── services
+│   │   ├── App.jsx
+│   │   ├── index.css
+│   │   └── main.jsx
+│   ├── .env.example
+│   └── package.json
 ├── .gitignore
 └── README.md
+```

@@ -1,10 +1,11 @@
 import PremiumPageBackground from "../components/PremiumPageBackground"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
+  Eye,
   FileCheck2,
   FileText,
   GraduationCap,
@@ -14,19 +15,81 @@ import {
   Users,
 } from "lucide-react"
 import DashboardSidebar from "../components/DashboardSidebar"
+import { apiUrl, getStoredUser } from "../services/api"
 
 function UploadDocument() {
   const navigate = useNavigate()
 
   const [files, setFiles] = useState({
-  ktp_file: null,
-  diploma_file: null,
-  photo_file: null,
-  family_card_file: null,
-})
+    ktp_file: null,
+    diploma_file: null,
+    photo_file: null,
+    family_card_file: null,
+  })
 
+  const [existingDocument, setExistingDocument] = useState(null)
   const [loading, setLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
+  const [successMessage, setSuccessMessage] = useState("")
+
+  useEffect(() => {
+    const fetchExistingDocument = async () => {
+      const user = getStoredUser()
+      if (!user?.id) return
+
+      try {
+        const admissionResponse = await fetch(
+          apiUrl(`/admissions/user/${user.id}`)
+        )
+        const admissionResult = await admissionResponse.json()
+
+        if (!admissionResponse.ok || !admissionResult.data) return
+
+        const docResponse = await fetch(
+          apiUrl(`/documents/applicant/${admissionResult.data.id}`)
+        )
+        const docResult = await docResponse.json()
+
+        if (docResponse.ok && docResult.data) {
+          setExistingDocument(docResult.data)
+        }
+      } catch {
+        // Dokumen belum ada
+      }
+    }
+
+    fetchExistingDocument()
+  }, [])
+
+  const openSavedDocument = async (fileType) => {
+    if (!existingDocument?.id) return
+    const previewWindow = window.open("", "_blank")
+
+    if (!previewWindow) {
+      setErrorMessage("Popup diblokir browser. Izinkan popup untuk membuka dokumen.")
+      return
+    }
+
+    try {
+      const response = await fetch(
+        apiUrl(`/documents/file/${existingDocument.id}/${fileType}`)
+      )
+
+      if (!response.ok) {
+        previewWindow.close()
+        setErrorMessage("Gagal membuka dokumen tersimpan")
+        return
+      }
+
+      const blob = await response.blob()
+      const objectUrl = URL.createObjectURL(blob)
+      previewWindow.location.href = objectUrl
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 300000)
+    } catch {
+      previewWindow.close()
+      setErrorMessage("Tidak dapat membuka dokumen dari server")
+    }
+  }
 
  const handleFileChange = (event) => {
   const { name, files: selectedFiles } = event.target
@@ -37,56 +100,71 @@ function UploadDocument() {
   })
 }
 
-  const uploadedCount = Object.values(files).filter(Boolean).length
+  const uploadedCount = Object.entries(files).filter(
+    ([key, file]) => Boolean(file) || Boolean(existingDocument?.[key])
+  ).length
+  const newlySelectedCount = Object.values(files).filter(Boolean).length
   const totalFiles = 4
   const progressPercent = Math.round((uploadedCount / totalFiles) * 100)
-  const isAllFilesSelected = uploadedCount === totalFiles
+  const isAllFilesSelected = existingDocument
+    ? newlySelectedCount > 0
+    : newlySelectedCount === totalFiles
 
   const documentItems = [
     {
       name: "ktp_file",
+      fileType: "ktp",
       title: "Kartu Identitas / KTP",
       description: "Upload file KTP atau kartu identitas resmi.",
       icon: FileText,
       fileName: files.ktp_file?.name,
+      savedFile: existingDocument?.ktp_file,
       color: "bg-blue-100 text-blue-700",
     },
     {
       name: "diploma_file",
+      fileType: "diploma",
       title: "Ijazah / Surat Keterangan Lulus",
       description: "Upload ijazah atau surat keterangan lulus.",
       icon: FileCheck2,
       fileName: files.diploma_file?.name,
+      savedFile: existingDocument?.diploma_file,
       color: "bg-emerald-100 text-emerald-700",
     },
     {
       name: "photo_file",
+      fileType: "photo",
       title: "Pas Foto",
       description: "Upload pas foto terbaru dengan kualitas jelas.",
       icon: Image,
       fileName: files.photo_file?.name,
+      savedFile: existingDocument?.photo_file,
       color: "bg-purple-100 text-purple-700",
     },
     {
       name: "family_card_file",
+      fileType: "family-card",
       title: "Kartu Keluarga",
       description: "Upload dokumen kartu keluarga.",
       icon: Users,
       fileName: files.family_card_file?.name,
+      savedFile: existingDocument?.family_card_file,
       color: "bg-amber-100 text-amber-700",
     },
   ]
 
   const createDocumentNotification = async (userId) => {
     try {
-      await fetch("http://localhost:5000/api/notifications", {
+      await fetch(apiUrl("/notifications"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
           user_id: userId,
-          title: "Dokumen Berhasil Dikirim",
+          title: existingDocument
+            ? "Dokumen Revisi Berhasil Dikirim"
+            : "Dokumen Berhasil Dikirim",
           message:
             "Dokumen pendaftaran kamu berhasil dikirim dan sedang menunggu proses verifikasi admin.",
           type: "success",
@@ -99,27 +177,32 @@ function UploadDocument() {
 
   const handleSubmit = async (event) => {
     event.preventDefault()
+    if (loading) return
     setLoading(true)
     setErrorMessage("")
+    setSuccessMessage("")
 
-    const user = JSON.parse(localStorage.getItem("user"))
+    const user = getStoredUser()
 
     if (!user) {
       setLoading(false)
-      alert("Silakan login terlebih dahulu")
       navigate("/login")
       return
     }
 
     if (!isAllFilesSelected) {
-      setErrorMessage("Semua dokumen wajib dipilih sebelum diupload")
+      setErrorMessage(
+        existingDocument
+          ? "Pilih minimal satu file pengganti untuk mengupload ulang dokumen"
+          : "Semua dokumen wajib dipilih sebelum diupload"
+      )
       setLoading(false)
       return
     }
 
     try {
       const admissionResponse = await fetch(
-        `http://localhost:5000/api/admissions/user/${user.id}`
+        apiUrl(`/admissions/user/${user.id}`)
       )
 
       const admissionData = await admissionResponse.json()
@@ -133,17 +216,17 @@ function UploadDocument() {
       const applicantId = admissionData.data.id
 
       const formData = new FormData()
+      formData.append("applicant_id", applicantId)
+      if (files.ktp_file) formData.append("ktp_file", files.ktp_file)
+      if (files.diploma_file) formData.append("diploma_file", files.diploma_file)
+      if (files.photo_file) formData.append("photo_file", files.photo_file)
+      if (files.family_card_file)
+        formData.append("family_card_file", files.family_card_file)
 
-formData.append("applicant_id", applicantId)
-formData.append("ktp_file", files.ktp_file)
-formData.append("diploma_file", files.diploma_file)
-formData.append("photo_file", files.photo_file)
-formData.append("family_card_file", files.family_card_file)
-
-const response = await fetch("http://localhost:5000/api/documents", {
-  method: "POST",
-  body: formData,
-})
+      const response = await fetch(apiUrl("/documents"), {
+        method: "POST",
+        body: formData,
+      })
 
       const data = await response.json()
 
@@ -153,13 +236,20 @@ const response = await fetch("http://localhost:5000/api/documents", {
         return
       }
 
+      setExistingDocument(data.data)
+      setFiles({
+        ktp_file: null,
+        diploma_file: null,
+        photo_file: null,
+        family_card_file: null,
+      })
       localStorage.setItem("documentStatus", "uploaded")
 
       await createDocumentNotification(user.id)
 
-      alert("Dokumen berhasil diupload!")
+      setSuccessMessage("Dokumen berhasil diupload dan menunggu verifikasi admin.")
       navigate("/dashboard")
-    } catch (error) {
+    } catch {
       setErrorMessage("Tidak dapat terhubung ke server backend")
     } finally {
       setLoading(false)
@@ -170,7 +260,7 @@ const response = await fetch("http://localhost:5000/api/documents", {
     <PremiumPageBackground>
       <DashboardSidebar activeMenu="document" />
 
-      <main className="ml-72 min-h-screen overflow-x-hidden p-8">
+      <main className="min-h-screen overflow-x-hidden p-4 sm:p-6 lg:ml-72 lg:p-8">
         {/* Header */}
         <div className="mb-8 flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
           <div>
@@ -275,14 +365,54 @@ const response = await fetch("http://localhost:5000/api/documents", {
               </div>
 
               <div className="rounded-3xl bg-amber-50 p-4">
-                <p className="font-bold text-amber-800">Prototype</p>
+                <p className="font-bold text-amber-800">Ukuran Maksimal</p>
                 <p className="mt-2 text-sm leading-6 text-slate-600">
-                  Pada tahap ini sistem menyimpan nama file ke database.
+                  Ukuran tiap file maksimal 5 MB dalam format PDF, JPG, JPEG,
+                  atau PNG.
                 </p>
               </div>
             </div>
           </div>
         </div>
+
+        {existingDocument && (
+          <div
+            className={`mb-6 rounded-2xl border px-5 py-4 text-sm ${
+              existingDocument.verification_status === "verified"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : existingDocument.verification_status === "revision"
+                  ? "border-red-200 bg-red-50 text-red-800"
+                  : "border-amber-200 bg-amber-50 text-amber-800"
+            }`}
+          >
+            <p className="font-bold">
+              Status Dokumen Saat Ini:{" "}
+              {existingDocument.verification_status === "verified"
+                ? "Terverifikasi"
+                : existingDocument.verification_status === "revision"
+                  ? "Perlu Revisi"
+                  : "Menunggu Verifikasi Admin"}
+            </p>
+            {existingDocument.notes && (
+              <p className="mt-1">
+                <span className="font-semibold">Catatan Admin:</span>{" "}
+                {existingDocument.notes}
+              </p>
+            )}
+            {existingDocument.verification_status === "revision" && (
+              <p className="mt-1">
+                Silakan pilih file perbaikan pada dokumen yang diperlukan lalu
+                klik tombol upload ulang.
+              </p>
+            )}
+          </div>
+        )}
+
+        {successMessage && (
+          <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-semibold text-emerald-700">
+            {successMessage}
+          </div>
+        )}
 
         {errorMessage && (
           <div className="mb-6 flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">
@@ -346,11 +476,17 @@ const response = await fetch("http://localhost:5000/api/documents", {
                       <span
                         className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${
                           item.fileName
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-red-100 text-red-700"
+                            ? "bg-blue-100 text-blue-700"
+                            : item.savedFile
+                              ? "bg-emerald-100 text-emerald-700"
+                              : "bg-red-100 text-red-700"
                         }`}
                       >
-                        {item.fileName ? "Dipilih" : "Belum"}
+                        {item.fileName
+                          ? "File Baru Dipilih"
+                          : item.savedFile
+                            ? "Sudah Diupload"
+                            : "Belum"}
                       </span>
                     </div>
 
@@ -361,16 +497,19 @@ const response = await fetch("http://localhost:5000/api/documents", {
                       >
                         <UploadCloud className="text-blue-700" size={34} />
                         <p className="mt-3 font-semibold text-slate-900">
-                          {item.fileName ? "Ganti File" : "Pilih File"}
+                          {item.fileName || item.savedFile
+                            ? "Ganti File"
+                            : "Pilih File"}
                         </p>
                         <p className="mt-1 text-sm text-slate-500">
-                          Klik area ini untuk memilih dokumen
+                          PDF, JPG, JPEG, atau PNG (maks. 5 MB)
                         </p>
 
                         <input
                           id={item.name}
                           type="file"
                           name={item.name}
+                          accept=".pdf,.jpg,.jpeg,.png"
                           onChange={handleFileChange}
                           className="hidden"
                         />
@@ -378,10 +517,26 @@ const response = await fetch("http://localhost:5000/api/documents", {
 
                       {item.fileName && (
                         <div className="mt-4 rounded-2xl bg-white px-4 py-3 text-sm text-slate-600 ring-1 ring-slate-200">
-                          File dipilih:{" "}
+                          File baru dipilih:{" "}
                           <span className="font-semibold text-slate-900">
                             {item.fileName}
                           </span>
+                        </div>
+                      )}
+
+                      {!item.fileName && item.savedFile && (
+                        <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 text-sm text-slate-600 ring-1 ring-slate-200">
+                          <span className="truncate">
+                            Tersimpan di server
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openSavedDocument(item.fileType)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                          >
+                            <Eye size={14} />
+                            Lihat
+                          </button>
                         </div>
                       )}
                     </div>
@@ -413,7 +568,11 @@ const response = await fetch("http://localhost:5000/api/documents", {
                 disabled={loading}
                 className="inline-flex items-center justify-center gap-2 rounded-2xl bg-blue-700 px-7 py-4 font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-blue-400"
               >
-                {loading ? "Mengupload..." : "Upload Dokumen"}
+                {loading
+                  ? "Mengupload..."
+                  : existingDocument
+                    ? "Upload Ulang Dokumen"
+                    : "Upload Dokumen"}
                 {!loading && <ArrowRight size={18} />}
               </button>
             </div>

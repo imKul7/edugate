@@ -1,8 +1,9 @@
+import { useEffect, useState } from "react"
+import { Link } from "react-router-dom"
 import {
   Activity,
   AlertCircle,
   ArrowUpRight,
-  BarChart3,
   CheckCircle2,
   Clock3,
   CreditCard,
@@ -12,63 +13,155 @@ import {
   Users,
 } from "lucide-react"
 import AdminSidebar from "../components/AdminSidebar"
+import { apiUrl } from "../services/api"
 
 function AdminDashboard() {
-  const applicants = [
-    {
-      id: 1,
-      name: "Dwi Raffikul Rahman",
-      program: "Teknik Informatika",
-      date: "02 Mei 2026",
-      document: "Ada",
-      payment: "Dibayar",
-      status: "Siap Diverifikasi",
-    },
-    {
-      id: 2,
-      name: "Raffikul Dwi Rahman",
-      program: "Teknik Informatika",
-      date: "02 Mei 2026",
-      document: "Belum",
-      payment: "Belum",
-      status: "Dalam Proses",
-    },
-    {
-      id: 3,
-      name: "ALDO AHMAD WIJAYA",
-      program: "Sistem Informasi",
-      date: "02 Mei 2026",
-      document: "Ada",
-      payment: "Dibayar",
-      status: "Diterima",
-    },
-    {
-      id: 4,
-      name: "Dwi Raffikul",
-      program: "Teknik Informatika",
-      date: "02 Mei 2026",
-      document: "Ada",
-      payment: "Dibayar",
-      status: "Diterima",
-    },
-  ]
+  const [applicants, setApplicants] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [errorMessage, setErrorMessage] = useState("")
+
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        const [admissionsRes, documentsRes, paymentsRes] = await Promise.all([
+          fetch(apiUrl("/admissions")),
+          fetch(apiUrl("/documents")),
+          fetch(apiUrl("/payments")),
+        ])
+
+        const [admissionsJson, documentsJson, paymentsJson] = await Promise.all([
+          admissionsRes.json(),
+          documentsRes.json(),
+          paymentsRes.json(),
+        ])
+
+        const admissionsList = admissionsRes.ok && Array.isArray(admissionsJson.data)
+          ? admissionsJson.data
+          : []
+        const documentsList = documentsRes.ok && Array.isArray(documentsJson.data)
+          ? documentsJson.data
+          : []
+        const paymentsList = paymentsRes.ok && Array.isArray(paymentsJson.data)
+          ? paymentsJson.data
+          : []
+
+        const docByApplicant = new Map()
+        documentsList.forEach((doc) => {
+          if (!docByApplicant.has(doc.applicant_id)) {
+            docByApplicant.set(doc.applicant_id, doc)
+          }
+        })
+
+        const payByApplicant = new Map()
+        paymentsList.forEach((pay) => {
+          if (!payByApplicant.has(pay.applicant_id)) {
+            payByApplicant.set(pay.applicant_id, pay)
+          }
+        })
+
+        const selectionByApplicant = new Map()
+        await Promise.all(
+          admissionsList.map(async (item) => {
+            try {
+              const selRes = await fetch(
+                apiUrl(`/selections/applicant/${item.id}`)
+              )
+              if (selRes.ok) {
+                const selJson = await selRes.json()
+                if (selJson.data) {
+                  selectionByApplicant.set(item.id, selJson.data.selection_result)
+                }
+              }
+            } catch {
+              // Belum ada hasil seleksi
+            }
+          })
+        )
+
+        const mapped = admissionsList.map((item) => {
+          const doc = docByApplicant.get(item.id)
+          const pay = payByApplicant.get(item.id)
+          const sel = selectionByApplicant.get(item.id)
+
+          const docLabel = !doc
+            ? "Belum"
+            : doc.verification_status === "verified"
+              ? "Terverifikasi"
+              : doc.verification_status === "revision"
+                ? "Perlu Revisi"
+                : "Menunggu"
+
+          const payLabel = !pay
+            ? "Belum"
+            : pay.payment_status === "paid"
+              ? "Dibayar"
+              : pay.payment_status === "rejected"
+                ? "Ditolak"
+                : "Menunggu"
+
+          const statusLabel =
+            sel === "accepted" || item.status === "accepted"
+              ? "Diterima"
+              : sel === "rejected" || item.status === "rejected"
+                ? "Ditolak"
+                : doc?.verification_status === "verified" &&
+                    pay?.payment_status === "paid"
+                  ? "Siap Diverifikasi"
+                  : "Dalam Proses"
+
+          return {
+            id: item.id,
+            name: item.full_name,
+            program: item.program_study_name,
+            date: item.created_at
+              ? new Date(item.created_at).toLocaleDateString("id-ID", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                })
+              : "-",
+            document: docLabel,
+            payment: payLabel,
+            status: statusLabel,
+            hasDoc: Boolean(doc),
+            isDocVerified: doc?.verification_status === "verified",
+            isPayPaid: pay?.payment_status === "paid",
+          }
+        })
+
+        setApplicants(mapped)
+      } catch {
+        setErrorMessage("Gagal memuat ringkasan data dari server")
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchDashboardData()
+  }, [])
 
   const stats = {
     total: applicants.length,
     formIn: applicants.length,
-    docsIn: applicants.filter((item) => item.document === "Ada").length,
-    paymentsIn: applicants.filter((item) => item.payment === "Dibayar").length,
+    docsIn: applicants.filter((item) => item.hasDoc).length,
+    paymentsIn: applicants.filter((item) => item.isPayPaid).length,
     readyToVerify: applicants.filter(
       (item) => item.status === "Siap Diverifikasi"
     ).length,
     accepted: applicants.filter((item) => item.status === "Diterima").length,
-    pendingDocs: applicants.filter((item) => item.document === "Belum").length,
+    pendingDocs: applicants.filter((item) => !item.isDocVerified).length,
   }
+
+  const pct = (count) =>
+    stats.total === 0 ? "0%" : `${Math.round((count / stats.total) * 100)}%`
 
   const getBadgeClass = (type, value) => {
     if (type === "document") {
-      if (value === "Ada") {
+      if (value === "Terverifikasi") {
         return "admin-badge-success bg-emerald-100 text-emerald-700"
+      }
+      if (value === "Menunggu") {
+        return "admin-badge-warning bg-amber-100 text-amber-700"
       }
 
       return "admin-badge-danger bg-rose-100 text-rose-700"
@@ -78,6 +171,9 @@ function AdminDashboard() {
       if (value === "Dibayar") {
         return "admin-badge-success bg-emerald-100 text-emerald-700"
       }
+      if (value === "Menunggu") {
+        return "admin-badge-warning bg-amber-100 text-amber-700"
+      }
 
       return "admin-badge-danger bg-rose-100 text-rose-700"
     }
@@ -86,7 +182,9 @@ function AdminDashboard() {
       if (value === "Diterima") {
         return "admin-badge-success bg-emerald-100 text-emerald-700"
       }
-
+      if (value === "Ditolak") {
+        return "admin-badge-danger bg-rose-100 text-rose-700"
+      }
       if (value === "Siap Diverifikasi") {
         return "admin-badge-info bg-blue-100 text-blue-700"
       }
@@ -105,7 +203,7 @@ function AdminDashboard() {
       textColor: "text-blue-700",
       iconBg: "bg-blue-50",
       gradient: "from-blue-600 to-cyan-500",
-      width: "100%",
+      width: stats.total > 0 ? "100%" : "0%",
     },
     {
       title: "Formulir Masuk",
@@ -114,7 +212,7 @@ function AdminDashboard() {
       textColor: "text-emerald-700",
       iconBg: "bg-emerald-50",
       gradient: "from-emerald-600 to-teal-500",
-      width: "95%",
+      width: pct(stats.formIn),
     },
     {
       title: "Dokumen Masuk",
@@ -123,16 +221,16 @@ function AdminDashboard() {
       textColor: "text-amber-700",
       iconBg: "bg-amber-50",
       gradient: "from-amber-500 to-orange-500",
-      width: "72%",
+      width: pct(stats.docsIn),
     },
     {
-      title: "Pembayaran Masuk",
+      title: "Pembayaran Valid",
       value: stats.paymentsIn,
       icon: CreditCard,
       textColor: "text-violet-700",
       iconBg: "bg-violet-50",
       gradient: "from-violet-600 to-fuchsia-500",
-      width: "84%",
+      width: pct(stats.paymentsIn),
     },
   ]
 
@@ -146,7 +244,12 @@ function AdminDashboard() {
         <div className="absolute bottom-[-140px] left-[20%] h-96 w-96 rounded-full bg-violet-500/10 blur-3xl"></div>
       </div>
 
-      <main className="relative z-10 ml-72 min-h-screen overflow-x-hidden p-8">
+      <main className="relative z-10 min-h-screen overflow-x-hidden p-4 sm:p-6 lg:ml-72 lg:p-8">
+        {errorMessage && (
+          <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">
+            {errorMessage}
+          </div>
+        )}
         <div className="mb-8 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="admin-card admin-border mb-3 inline-flex items-center gap-2 rounded-full border border-blue-200/70 bg-white/80 px-4 py-2 text-sm font-semibold text-blue-700 shadow-sm backdrop-blur">
@@ -319,10 +422,13 @@ function AdminDashboard() {
               </div>
             </div>
 
-            <button className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-700 px-5 py-3 font-semibold text-white transition hover:bg-blue-800">
+            <Link
+              to="/admin/applicants"
+              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-700 px-5 py-3 font-semibold text-white transition hover:bg-blue-800"
+            >
               Lihat Detail Aktivitas
               <ArrowUpRight size={18} />
-            </button>
+            </Link>
           </div>
         </div>
 
@@ -416,63 +522,83 @@ function AdminDashboard() {
               </thead>
 
               <tbody>
-                {applicants.map((item, index) => (
-                  <tr
-                    key={item.id}
-                    className="admin-table-row admin-border border-b border-slate-100 transition hover:bg-slate-50/70"
-                  >
-                    <td className="admin-text px-5 py-4 text-sm font-medium text-slate-700">
-                      {index + 1}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <p className="admin-title font-bold text-slate-900">
-                        {item.name}
-                      </p>
-                    </td>
-
-                    <td className="admin-text px-5 py-4 text-slate-700">
-                      {item.program}
-                    </td>
-
-                    <td className="admin-text px-5 py-4 text-slate-700">
-                      {item.date}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <span
-                        className={`rounded-full px-4 py-2 text-sm font-semibold ${getBadgeClass(
-                          "document",
-                          item.document
-                        )}`}
-                      >
-                        {item.document}
-                      </span>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <span
-                        className={`rounded-full px-4 py-2 text-sm font-semibold ${getBadgeClass(
-                          "payment",
-                          item.payment
-                        )}`}
-                      >
-                        {item.payment}
-                      </span>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <span
-                        className={`rounded-full px-4 py-2 text-sm font-semibold ${getBadgeClass(
-                          "status",
-                          item.status
-                        )}`}
-                      >
-                        {item.status}
-                      </span>
+                {loading ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="admin-text px-5 py-8 text-center text-sm text-slate-500"
+                    >
+                      Memuat data pendaftar dari server...
                     </td>
                   </tr>
-                ))}
+                ) : applicants.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="admin-text px-5 py-8 text-center text-sm text-slate-500"
+                    >
+                      Belum ada data pendaftar yang masuk.
+                    </td>
+                  </tr>
+                ) : (
+                  applicants.map((item, index) => (
+                    <tr
+                      key={item.id}
+                      className="admin-table-row admin-border border-b border-slate-100 transition hover:bg-slate-50/70"
+                    >
+                      <td className="admin-text px-5 py-4 text-sm font-medium text-slate-700">
+                        {index + 1}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <p className="admin-title font-bold text-slate-900">
+                          {item.name}
+                        </p>
+                      </td>
+
+                      <td className="admin-text px-5 py-4 text-slate-700">
+                        {item.program}
+                      </td>
+
+                      <td className="admin-text px-5 py-4 text-slate-700">
+                        {item.date}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <span
+                          className={`rounded-full px-4 py-2 text-sm font-semibold ${getBadgeClass(
+                            "document",
+                            item.document
+                          )}`}
+                        >
+                          {item.document}
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <span
+                          className={`rounded-full px-4 py-2 text-sm font-semibold ${getBadgeClass(
+                            "payment",
+                            item.payment
+                          )}`}
+                        >
+                          {item.payment}
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <span
+                          className={`rounded-full px-4 py-2 text-sm font-semibold ${getBadgeClass(
+                            "status",
+                            item.status
+                          )}`}
+                        >
+                          {item.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
